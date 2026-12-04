@@ -7,7 +7,7 @@ const release = JSON.parse(source("version.json"));
 const version = release.version;
 
 test("candidate version and cache references stay synchronized", () => {
-  assert.equal(version, "2.1.3");
+  assert.equal(version, "2.1.4");
   assert.equal(release.channel, "stable");
   assert.equal(release.released, "2026-12-03");
   const index = source("index.html");

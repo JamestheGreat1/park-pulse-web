@@ -1,8 +1,8 @@
-import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.1.3";
-import { store } from "./store.js?v=2.1.3";
-import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.1.3";
-import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.1.3";
-import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.1.3";
+import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.1.4";
+import { store } from "./store.js?v=2.1.4";
+import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.1.4";
+import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.1.4";
+import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.1.4";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -13,7 +13,7 @@ const installHelpSheet = $("#installHelpSheet");
 const installHelpBackdrop = $("#installHelpBackdrop");
 const pullRefresh = $("#pullRefresh");
 const pullRefreshLabel = $("#pullRefreshLabel");
-const APP_VERSION = "2.1.3";
+const APP_VERSION = "2.1.4";
 let installPrompt = null;
 let pushOn = false;
 let rulesSynced = false;
@@ -505,6 +505,7 @@ function rideComparison(ride, now = Date.now()) {
 
   return {
     ratio,
+    typicalMinutes: Math.max(1, Math.round(typical)),
     percentDelta: Math.max(-99, Math.min(199, Math.round((ratio - 1) * 100)))
   };
 }
@@ -607,7 +608,8 @@ function recommendationReason(ride, state = store.snapshot) {
 
 function recommendationCandidates(state = store.snapshot) {
   return rideData.ridesForPark(state.selectedParkId)
-    .filter(ride => ride.isOpen && !isRideStale(ride) && !ride.sourceMissing && Number.isFinite(Number(ride.waitTime)))
+    .filter(ride => ride.isOpen && !isRideStale(ride) && !ride.sourceMissing && ride.operationalStatus !== "DOWN" &&
+      ride.waitTime != null && Number.isFinite(Number(ride.waitTime)))
     .sort((a, b) =>
       recommendationScore(b, state) - recommendationScore(a, state) ||
       Number(a.waitTime ?? Infinity) - Number(b.waitTime ?? Infinity) ||
@@ -627,7 +629,11 @@ function nextUpMarkup(state = store.snapshot) {
   if (!ride) return "";
   const status = rideStatus(ride);
   const comparison = rideComparison(ride);
-  const reason = recommendationReason(ride, state);
+  const favorite = state.favorites.includes(String(ride.id));
+  const reason = comparison
+    ? `${favorite ? "Favorite · " : ""}Usually ${comparison.typicalMinutes} min around now`
+    : favorite ? "Favorite" : Number(ride.waitTime) <= 20 ? "Short live wait" : "Live wait only";
+  const currentWait = `${Math.max(0, Math.round(Number(ride.waitTime)))} min`;
   return `<section class="dashboard-pick liquid-glass" aria-label="Worth a Look">
     <div class="dashboard-section-head"><div><span class="eyebrow">✦ Worth a Look</span></div>
       <button type="button" class="dashboard-text-action" data-next-up-another aria-label="Show another suggested attraction">Another ↻</button>
@@ -636,7 +642,7 @@ function nextUpMarkup(state = store.snapshot) {
       <span class="dashboard-pick-copy"><small class="ride-land">${escapeHtml(ride.land)}</small><strong>${escapeHtml(rideDisplayName(ride))}</strong>
         <small class="${comparison?.percentDelta <= -10 ? "positive" : ""}">${escapeHtml(reason)}</small>
       </span>
-      <span class="dashboard-pick-wait"><b>${escapeHtml(status.wait)}</b><small>${escapeHtml(status.label)}</small></span>
+      <span class="dashboard-pick-wait"><b>${escapeHtml(currentWait)} now</b><small>${escapeHtml(status.label)}</small></span>
     </button>
   </section>`;
 }
@@ -658,10 +664,14 @@ function rideStatus(ride) {
       stale:false,
       wait:"Down",
       label:downtime ? `Down ${downtime}` : "Temporarily down",
-      updated:`Updated ${relativeTime(ride.lastUpdated)}`
+      updated:`Status updated ${relativeTime(ride.lastUpdated)}`
     };
   }
-  return { stale:false, wait, label:ride.isOpen ? "Operating" : "Unavailable", updated:`Updated ${relativeTime(ride.lastUpdated)}` };
+  const waitPosted = ride.isOpen && ride.waitTime != null && Number.isFinite(Number(ride.waitTime));
+  return {
+    stale:false, wait, label:ride.isOpen ? "Operating" : "Unavailable",
+    updated:`${waitPosted ? "Wait posted" : "Status updated"} ${relativeTime(ride.lastUpdated)}`
+  };
 }
 function toast(message) {
   const el = document.createElement("div");
@@ -931,14 +941,22 @@ function dashboardMetrics(parkId, schedule, status, crowd) {
   };
 }
 
+function crowdUnavailableReason(status, crowd) {
+  if (status.key === "transition" || crowd?.reason === "ticketed-event-transition") return "Event transition";
+  if (status.key === "event" || crowd?.reason === "ticketed-event") return "Paused for event";
+  if (status.key === "unknown") return "Hours unavailable";
+  return "Not enough data";
+}
+
 function dashboardMetricsMarkup(parkId, schedule, status, crowd, dashboard = store.snapshot.dashboard) {
   const metrics = dashboardMetrics(parkId, schedule, status, crowd);
+  const crowdNote = metrics.crowdLevel == null ? crowdUnavailableReason(status, crowd) : "";
   const microTrend = { up: { symbol: "↗", label: "Growing" }, down: { symbol: "↘", label: "Easing" }, steady: { symbol: "→", label: "Steady" } }[metrics.crowdTrend] || null;
   return `<div class="dashboard-stat stat-operating" aria-label="${metrics.known == null ? "Operating attractions unavailable" : `${metrics.operating} of ${metrics.known} attractions with fresh status are operating`}">
       <strong class="dashboard-stat-value">${metrics.operating == null ? "—" : `<span class="stat-primary">${metrics.operating}</span><span class="stat-secondary">/${metrics.known}</span>`}</strong><small class="dashboard-stat-label">Operating</small>
     </div>
     <div class="dashboard-stat stat-median"><strong class="dashboard-stat-value">${metrics.medianWait == null ? "—" : `<span class="stat-primary">${metrics.medianWait}</span><span class="stat-secondary">min</span>`}</strong><small class="dashboard-stat-label">Median live wait</small></div>
-    ${dashboard.showCrowd ? `<div class="dashboard-stat stat-crowd ${metrics.crowdLevel == null ? "crowd-unavailable" : metrics.crowdLevel >= 8 ? "crowd-busy" : metrics.crowdLevel >= 5 ? "crowd-moderate" : "crowd-light"}" aria-label="${metrics.crowdLevel == null ? "Crowd pressure unavailable" : `Crowd pressure ${metrics.crowdLevel} out of 10, ${metrics.crowdText}${microTrend ? `, ${microTrend.label.toLowerCase()}` : ""}`}"><strong class="dashboard-stat-value">${metrics.crowdLevel == null ? "—" : `<span class="stat-primary">${metrics.crowdLevel}</span><span class="stat-secondary">/10</span>`}</strong><small class="dashboard-stat-label">Crowd pressure${microTrend ? `<span class="dashboard-stat-trend trend-${metrics.crowdTrend}" aria-hidden="true"><span class="dashboard-trend-arrow">${microTrend.symbol}</span>${microTrend.label}</span>` : ""}</small></div>` : ""}`;
+    ${dashboard.showCrowd ? `<div class="dashboard-stat stat-crowd ${metrics.crowdLevel == null ? "crowd-unavailable" : metrics.crowdLevel >= 8 ? "crowd-busy" : metrics.crowdLevel >= 5 ? "crowd-moderate" : "crowd-light"}" aria-label="${crowdNote ? `Crowd pressure unavailable: ${crowdNote}` : `Crowd pressure ${metrics.crowdLevel} out of 10, ${metrics.crowdText}${microTrend ? `, ${microTrend.label.toLowerCase()}` : ""}`}"><strong class="dashboard-stat-value">${metrics.crowdLevel == null ? "—" : `<span class="stat-primary">${metrics.crowdLevel}</span><span class="stat-secondary">/10</span>`}</strong><small class="dashboard-stat-label">Crowd pressure${microTrend ? `<span class="dashboard-stat-trend trend-${metrics.crowdTrend}" aria-hidden="true"><span class="dashboard-trend-arrow">${microTrend.symbol}</span>${microTrend.label}</span>` : crowdNote ? `<span class="dashboard-crowd-note" aria-hidden="true">${escapeHtml(crowdNote)}</span>` : ""}</small></div>` : ""}`;
 }
 
 function dashboardConditionMarkup(state, schedule, status, crowd) {
@@ -999,7 +1017,7 @@ function renderExplore() {
       <h2>${escapeHtml(parkName(state.selectedParkId))}</h2>
       <div class="dashboard-condition-slot" data-park-state="${status.key}">${dashboardConditionMarkup(state, schedule, status, crowd)}</div>
       <div class="park-events">${events.map((event) => `<span class="park-event"><b>✦ ${escapeHtml(event.name)}</b><span>${escapeHtml(event.hours)}</span></span>`).join("")}</div>
-      <span class="refresh-copy">${rideData.refreshing ? "Refreshing…" : rideData.updatedAt ? `Updated ${relativeTime(rideData.updatedAt)}` : "Loading…"}</span>
+      <span class="refresh-copy">${dashboardRefreshCopy()}</span>
     </section>
     <div class="park-strip" aria-label="Choose a park">
       ${parksForResort(state.selectedResortId).map((p) => {
@@ -1269,13 +1287,14 @@ function updateWatchBadge() {
   $("#watchingBadge").textContent = n > 9 ? "9+" : String(n);
   $("#watchingBadge").classList.toggle("hidden", n === 0);
 }
+function dashboardRefreshCopy() {
+  if (rideData.refreshing) return "Checking…";
+  if (rideData.updatedAt) return `Checked ${relativeTime(rideData.updatedAt)}`;
+  return rideData.error ? "Check unavailable" : "Loading…";
+}
 function renderRefreshCopy() {
   const el = $(".refresh-copy", views.explore);
-  if (el) el.textContent = rideData.refreshing
-    ? "Refreshing…"
-    : rideData.updatedAt
-      ? `Updated ${relativeTime(rideData.updatedAt)}`
-      : "Loading…";
+  if (el) el.textContent = dashboardRefreshCopy();
 }
 function renderParkHours() {
   const parkId = store.snapshot.selectedParkId;

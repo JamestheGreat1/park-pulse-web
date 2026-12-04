@@ -8,11 +8,26 @@ const { chromium } = require(require.resolve('playwright', { paths: [process.env
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    let eventActive = false;
     await context.route('https://parkpulse-api.jamesp5297.workers.dev/**', async route => {
       const url = new URL(route.request().url());
       if (url.pathname === '/health') return; // Deliberately unresolved: UI must still work.
       const match = url.pathname.match(/\/api\/park\/(\d+)/);
-      const data = match ? { parkPulseFormat: 2, rides: [{ id: match[1] === '5' ? 'epcot:test' : `test:${match[1]}`, name: 'Test Mountain', isOpen: true, waitTime: 30, lastUpdated: new Date().toISOString(), source: 'test' }] } : {};
+      const now = Date.now();
+      const iso = minutes => new Date(now + minutes * 60000).toISOString();
+      const parkHours = {
+        date: iso(0).slice(0, 10), timezone: 'UTC',
+        openingTime: iso(-60), closingTime: iso(60),
+        ticketedEvents: eventActive ? [{ openingTime: iso(-10), closingTime: iso(60) }] : []
+      };
+      const data = match ? {
+        parkPulseFormat: 2, parkHours: match[1] === '6' ? parkHours : null, crowdLevel: { available: false, reason: 'building' },
+        rides: [{
+          id: match[1] === '5' ? 'epcot:test' : `test:${match[1]}`, name: 'Test Mountain',
+          isOpen: true, waitTime: 30, lastUpdated: iso(-5), source: 'test',
+          typicalWait: 60, baselineReady: true, baselineDays: 10, baselineMinutes: 120
+        }]
+      } : {};
       await route.fulfill({ json: data });
     });
     await page.goto('http://127.0.0.1:8765/', { waitUntil: 'domcontentloaded' });
@@ -22,6 +37,26 @@ const { chromium } = require(require.resolve('playwright', { paths: [process.env
     assert.equal(await page.locator('.dashboard-stat').count(), 3);
     assert.equal(await page.locator('.dashboard-compact').count(), 1);
     assert.equal(await page.locator('.dashboard-watches').count(), 0);
+    await page.locator('.dashboard-pick').getByText('Usually 60 min around now').waitFor();
+    assert.match(await page.locator('.dashboard-pick-wait').innerText(), /30 min now/);
+    assert.match(await page.locator('.refresh-copy').innerText(), /Checked just now/);
+    assert.match(await page.locator('.ride-card .updated').first().innerText(), /Wait posted 5m ago/);
+    await page.getByText('Not enough data', { exact: true }).waitFor();
+    eventActive = true;
+    await page.getByRole('button', { name: 'Refresh live ride data' }).click();
+    await page.getByText('Paused for event', { exact: true }).waitFor();
+    assert.doesNotMatch(await page.locator('.dashboard-pick').innerText(), /Usually/);
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 640 });
+    assert.equal(await page.locator('.dashboard-crowd-note').evaluate(note => {
+      const box = note.getBoundingClientRect();
+      const card = note.closest('.dashboard-stat').getBoundingClientRect();
+      return box.left >= card.left && box.right <= card.right && box.bottom <= card.bottom;
+    }), true, 'Crowd note clips at 320px');
+    await page.setViewportSize(viewport);
+    eventActive = false;
+    await page.getByRole('button', { name: 'Refresh live ride data' }).click();
+    await page.getByText('Not enough data', { exact: true }).waitFor();
     for (const name of ['watching', 'resorts', 'settings', 'explore']) {
       await page.locator(`#nav-${name}`).click();
       assert.equal(await page.locator(`#nav-${name}`).getAttribute('aria-current'), 'page');

@@ -1601,3 +1601,33 @@ test('time-zone setting describes the chosen park time rather than Orlando', () 
   assert.match(app, /Turn off to use each park’s local time/);
   assert.doesNotMatch(app, /Turn off for Orlando time/);
 });
+
+test('freshness copy distinguishes the park check, wait posts, and status updates', () => {
+  const code = app.slice(app.indexOf('function dashboardRefreshCopy('), app.indexOf('function renderRefreshCopy('))
+    + app.slice(app.indexOf('function rideStatus('), app.indexOf('function toast('));
+  const rideData = { refreshing: false, updatedAt: 'app' };
+  const ctx = vm.createContext({
+    rideData, relativeTime: timestamp => timestamp === 'app' ? 'just now' : '5m ago',
+    isRideStale: ride => Boolean(ride.stale), minutesLabel: String
+  });
+  vm.runInContext(code, ctx);
+  assert.equal(vm.runInContext('dashboardRefreshCopy()', ctx), 'Checked just now');
+  assert.equal(vm.runInContext('rideStatus({isOpen:true, waitTime:0, lastUpdated:"ride"}).updated', ctx), 'Wait posted 5m ago');
+  assert.equal(vm.runInContext('rideStatus({isOpen:true, waitTime:null}).updated', ctx), 'Status updated 5m ago');
+  assert.equal(vm.runInContext('rideStatus({isOpen:false}).updated', ctx), 'Status updated 5m ago');
+  assert.equal(vm.runInContext('rideStatus({isOpen:true, stale:true}).updated', ctx), 'Last seen 5m ago');
+  rideData.refreshing = true;
+  assert.equal(vm.runInContext('dashboardRefreshCopy()', ctx), 'Checking…');
+  Object.assign(rideData, { refreshing: false, updatedAt: null, error: 'feed unavailable' });
+  assert.equal(vm.runInContext('dashboardRefreshCopy()', ctx), 'Check unavailable');
+});
+
+test('crowd unavailability distinguishes event, transition, missing hours, and sparse data', () => {
+  const reason = vm.runInNewContext(app.slice(app.indexOf('function crowdUnavailableReason('),
+    app.indexOf('function dashboardMetricsMarkup(')) + ';crowdUnavailableReason');
+  assert.equal(reason({key:'event'}, {available:true}), 'Paused for event');
+  assert.equal(reason({key:'transition'}, null), 'Event transition');
+  assert.equal(reason({key:'unknown'}, null), 'Hours unavailable');
+  assert.equal(reason({key:'open'}, {reason:'building'}), 'Not enough data');
+  assert.equal(reason({key:'open'}, {reason:'ticketed-event'}), 'Paused for event');
+});

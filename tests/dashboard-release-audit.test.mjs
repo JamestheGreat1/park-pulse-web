@@ -12,12 +12,12 @@ function functionBody(source, name) {
   return source.slice(start, next < 0 ? source.length : next);
 }
 
-test("2.1.2 preserves the approved dashboard logic with desktop-only layout extensions", () => {
+test("stable dashboard preserves approved layout and park-state behavior", () => {
   const app = read("assets/js/app.js");
   const preview = read("preview-2-1/assets/js/app.js");
   const shared = [
     "parkOperatingState", "closedParkReason", "parkFeatureMarkup",
-    "crowdPresentation", "dashboardMetrics", "dashboardMetricsMarkup",
+    "crowdPresentation", "dashboardMetrics",
     "dashboardConditionMarkup",
     "renderParkHours", "renderRideDataUpdate",
   ];
@@ -30,7 +30,7 @@ test("2.1.2 preserves the approved dashboard logic with desktop-only layout exte
   assert.match(app, /watchDisplayName\(rule, ride\)/);
   const css = read("assets/css/app.css");
   assert(css.startsWith(read("preview-2-1/assets/css/app.css")),
-    "2.1.2 must retain the approved styles before its desktop overrides");
+    "Stable dashboard must retain the approved styles before its overrides");
   const explore = functionBody(app, "renderExplore");
   for (const name of ["dashboard-intro-grid", "dashboard-overview-stack", "dashboard-actions-stack"])
     assert(explore.includes(name), "Missing desktop layout wrapper: " + name);

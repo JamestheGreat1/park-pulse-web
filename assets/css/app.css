@@ -6026,3 +6026,12 @@ body{
   #view-explore .dashboard-actions-stack>.toolbar{align-self:stretch;margin:0}
   #view-explore .dashboard-ride-heading{margin:22px 0 12px}
 }
+
+/* Keep the crowd explanation compact and readable on narrow dashboards. */
+#view-explore .dashboard-crowd-note {
+  display:block;
+  margin-top:2px;
+  font-size:.94em;
+  line-height:1.18;
+  font-weight:540;
+}

@@ -1,3 +1,9 @@
+## 2.1.4 — 2026-12-03
+
+- Distinguish refresh checks from ride feed timestamps.
+- Show a typical wait in minutes on the featured ride when the comparison is reliable.
+- Explain unavailable crowd estimates without changing park status or alert logic.
+
 ## 2.1.3 — 2026-12-03
 
 - Show a loading state instead of an empty search while the first live waits are fetched.

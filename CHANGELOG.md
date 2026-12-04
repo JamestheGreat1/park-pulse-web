@@ -1,3 +1,8 @@
+## 2.1.3 — 2026-12-03
+
+- Show a loading state instead of an empty search while the first live waits are fetched.
+- Clarify that the time setting falls back to each park’s local time.
+
 ## 2.1.2 — 2026-11-12
 
 - Aligned desktop dashboard sections into two independent, balanced columns.

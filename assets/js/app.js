@@ -1,8 +1,8 @@
-import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.1.2";
-import { store } from "./store.js?v=2.1.2";
-import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.1.2";
-import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.1.2";
-import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.1.2";
+import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.1.3";
+import { store } from "./store.js?v=2.1.3";
+import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.1.3";
+import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.1.3";
+import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.1.3";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -13,7 +13,7 @@ const installHelpSheet = $("#installHelpSheet");
 const installHelpBackdrop = $("#installHelpBackdrop");
 const pullRefresh = $("#pullRefresh");
 const pullRefreshLabel = $("#pullRefreshLabel");
-const APP_VERSION = "2.1.2";
+const APP_VERSION = "2.1.3";
 let installPrompt = null;
 let pushOn = false;
 let rulesSynced = false;
@@ -882,10 +882,16 @@ function rideCard(ride, state = store.snapshot, index = 0) {
   </article>`;
 }
 function rideListMarkup(state = store.snapshot) {
-  const rides = sortedRides(rideData.ridesForPark(state.selectedParkId), state);
-  return rides.length
-    ? rides.map((ride, index) => rideCard(ride, state, index)).join("")
-    : `<div class="empty liquid-glass">${escapeHtml(rideData.error || "No rides match that search.")}</div>`;
+  const parkRides = rideData.ridesForPark(state.selectedParkId);
+  if (!parkRides.length && (rideData.refreshing || (!rideData.updatedAt && !rideData.error))) {
+    return '<div class="empty liquid-glass" role="status">Loading live waits…</div>';
+  }
+  const rides = sortedRides(parkRides, state);
+  if (rides.length) return rides.map((ride, index) => rideCard(ride, state, index)).join("");
+  const empty = rideData.error || (parkRides.length
+    ? "No rides match that search."
+    : "No ride data is available for this park.");
+  return `<div class="empty liquid-glass">${escapeHtml(empty)}</div>`;
 }
 function bindRideCards(root = views.explore) {
   root.querySelectorAll('[data-favorite]').forEach(button => {
@@ -1233,7 +1239,7 @@ function renderSettings() {
       <label class="setting-row"><div><strong>Appearance</strong><small>Follow your system, or pick light or dark yourself.</small></div><select id="themeSelect"><option value="system" ${state.theme === "system" ? "selected" : ""}>System</option><option value="dark" ${state.theme === "dark" ? "selected" : ""}>Dark</option><option value="light" ${state.theme === "light" ? "selected" : ""}>Light</option></select></label>
       <div class="setting-row accent-setting"><div><strong>Accent color</strong><small>Changes the highlights and glow. Purely vibes.</small></div><div class="accent-picker" role="group" aria-label="Accent color">${ACCENTS.map((accent) => `<button type="button" class="accent-swatch accent-${accent.id} ${state.accent === accent.id ? "active" : ""}" data-accent-choice="${accent.id}" aria-label="${accent.label}" aria-pressed="${state.accent === accent.id}"><span></span></button>`).join("")}</div></div>
       <div class="setting-row glass-style-setting"><div><strong>Glass style</strong><small>Choose a softer frosted look or the clearer refractive Liquid Glass effect.</small></div><div class="glass-style-picker" role="group" aria-label="Glass style"><button type="button" data-glass-style="frosted" aria-pressed="${glassStyleSetting() === "frosted"}" class="${glassStyleSetting() === "frosted" ? "active" : ""}">Frosted</button><button type="button" data-glass-style="liquid" aria-pressed="${glassStyleSetting() === "liquid"}" class="${glassStyleSetting() === "liquid" ? "active" : ""}">Liquid</button></div></div>
-      <label class="setting-row local-time-setting"><div><strong>Use my local time</strong><small>Show park hours, event times, and history labels in this device’s time zone. Turn off for Orlando time.</small></div><span class="setting-switch"><input id="localTimeToggle" type="checkbox" ${state.useLocalTime ? "checked" : ""} aria-label="Use my local time"><span class="switch"></span></span></label>
+      <label class="setting-row local-time-setting"><div><strong>Use my local time</strong><small>Show park hours, event times, and history labels in this device’s time zone. Turn off to use each park’s local time.</small></div><span class="setting-switch"><input id="localTimeToggle" type="checkbox" ${state.useLocalTime ? "checked" : ""} aria-label="Use my local time"><span class="switch"></span></span></label>
       <label class="setting-row seasonal-effects-setting"><div><strong>Seasonal effects</strong><small>Automatically adds subtle holiday ambience when the season rolls around.</small></div><span class="setting-switch"><input id="seasonalEffectsToggle" type="checkbox" ${seasonalEffectsEnabled() ? "checked" : ""} aria-label="Seasonal effects"><span class="switch"></span></span></label>
     </section>
     <div class="settings-section-title">Status</div>
@@ -2041,6 +2047,7 @@ setupSheetDismissGesture();
   });
   rideData.addEventListener("status", () => {
     renderRefreshCopy();
+    if (!rideData.ridesForPark(store.snapshot.selectedParkId).length) renderRideResults();
     renderStatusBanner();
   });
   store.addEventListener("change", (e) => {

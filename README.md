@@ -8,7 +8,11 @@ Open it, see what looks good right now, save the rides you care about, and let P
 
 A short wait is not always a *good* wait. A 45-minute line can be great for one ride and terrible for another. ParkPulse tries to give that number some context.
 
-**[Open ParkPulse](https://app.useparkpulse.com/) · [Visit the site](https://useparkpulse.com/) · Version 2.1.2**
+**[Open ParkPulse](https://app.useparkpulse.com/) · [Visit the site](https://useparkpulse.com/) · Version 2.1.3**
+
+## New in 2.1.3
+
+Explore now says when live waits are loading, and Settings explains that turning off device time uses the park’s own time zone. No Worker deploy is needed.
 
 ## New in 2.1.2
 

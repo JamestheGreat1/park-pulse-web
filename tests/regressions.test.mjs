@@ -1568,3 +1568,36 @@ test('2.1 dashboard is optional and local while ride browsing remains always ava
   assert.match(storeCode, /showWatches: true/);
   assert.match(storeCode, /showHours: false/);
 });
+
+test('Explore distinguishes initial or retry loading, search results, and feed errors', () => {
+  const app = fs.readFileSync(new URL('../assets/js/app.js', import.meta.url), 'utf8');
+  let parkRides = [];
+  const rideData = { ridesForPark: () => parkRides, refreshing: false, updatedAt: null, error: null };
+  const render = vm.runInNewContext(
+    app.slice(app.indexOf('function rideListMarkup('), app.indexOf('function bindRideCards(')) + ';rideListMarkup',
+    { rideData, sortedRides: (rides, state) => state.query ? [] : rides, rideCard: ride => ride.name, escapeHtml: String }
+  );
+  const state = { selectedParkId: 6, query: '' };
+  assert.match(render(state), /role="status">Loading live waits/);
+  rideData.refreshing = true;
+  assert.match(render(state), /Loading live waits/);
+  rideData.refreshing = false;
+  rideData.error = "ParkPulse couldn't reach live ride data.";
+  assert.match(render(state), /couldn't reach live ride data/);
+  rideData.refreshing = true;
+  assert.match(render(state), /Loading live waits/);
+  rideData.refreshing = false;
+  rideData.updatedAt = '2026-12-04T01:00:00Z';
+  rideData.error = null;
+  assert.match(render(state), /No ride data is available/);
+  parkRides = [{ name: 'Test Mountain' }];
+  assert.equal(render(state), 'Test Mountain');
+  rideData.refreshing = true;
+  assert.match(render({ ...state, query: 'unknown' }), /No rides match that search/);
+});
+
+test('time-zone setting describes the chosen park time rather than Orlando', () => {
+  const app = fs.readFileSync(new URL('../assets/js/app.js', import.meta.url), 'utf8');
+  assert.match(app, /Turn off to use each park’s local time/);
+  assert.doesNotMatch(app, /Turn off for Orlando time/);
+});

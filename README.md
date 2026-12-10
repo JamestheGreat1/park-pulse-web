@@ -8,7 +8,11 @@ Open it, see what looks good right now, save the rides you care about, and let P
 
 A short wait is not always a *good* wait. A 45-minute line can be great for one ride and terrible for another. ParkPulse tries to give that number some context.
 
-**[Open ParkPulse](https://app.useparkpulse.com/) · [Visit the site](https://useparkpulse.com/) · Version 2.1.4**
+**[Open ParkPulse](https://app.useparkpulse.com/) · [Visit the site](https://useparkpulse.com/) · Version 2.1.5**
+
+## New in 2.1.5
+
+Event handoffs highlight the next event and countdown, show regular hours alongside ticketed hours, and replace empty live metrics with neutral dashes rather than a green zero. Fresh operating rides still show live waits. Existing normal-day comparison pauses and watch logic are unchanged. No Worker deploy is required.
 
 ## New in 2.1.4
 

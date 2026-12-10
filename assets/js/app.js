@@ -1,8 +1,8 @@
-import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.1.4";
-import { store } from "./store.js?v=2.1.4";
-import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.1.4";
-import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.1.4";
-import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.1.4";
+import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.1.5";
+import { store } from "./store.js?v=2.1.5";
+import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.1.5";
+import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.1.5";
+import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.1.5";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -13,7 +13,7 @@ const installHelpSheet = $("#installHelpSheet");
 const installHelpBackdrop = $("#installHelpBackdrop");
 const pullRefresh = $("#pullRefresh");
 const pullRefreshLabel = $("#pullRefreshLabel");
-const APP_VERSION = "2.1.4";
+const APP_VERSION = "2.1.5";
 let installPrompt = null;
 let pushOn = false;
 let rulesSynced = false;
@@ -931,9 +931,10 @@ function dashboardMetrics(parkId, schedule, status, crowd) {
     : null;
   const crowdView = crowdPresentation(crowd);
   const showCrowd = status.key === "open" && !ticketedEventState(schedule) && crowdView.kind === "level";
+  const handoffWithoutLiveRides = status.key === "transition" && open.length === 0;
   return {
-    operating: status.key === "closed" || !fresh.length ? null : open.length,
-    known: status.key === "closed" || !fresh.length ? null : fresh.length,
+    operating: status.key === "closed" || !fresh.length || handoffWithoutLiveRides ? null : open.length,
+    known: status.key === "closed" || !fresh.length || handoffWithoutLiveRides ? null : fresh.length,
     medianWait: status.key === "closed" ? null : medianWait,
     crowdLevel: showCrowd ? Math.round(Number(crowdView.level)) : null,
     crowdText: showCrowd ? crowdView.label : "",
@@ -952,10 +953,10 @@ function dashboardMetricsMarkup(parkId, schedule, status, crowd, dashboard = sto
   const metrics = dashboardMetrics(parkId, schedule, status, crowd);
   const crowdNote = metrics.crowdLevel == null ? crowdUnavailableReason(status, crowd) : "";
   const microTrend = { up: { symbol: "↗", label: "Growing" }, down: { symbol: "↘", label: "Easing" }, steady: { symbol: "→", label: "Steady" } }[metrics.crowdTrend] || null;
-  return `<div class="dashboard-stat stat-operating" aria-label="${metrics.known == null ? "Operating attractions unavailable" : `${metrics.operating} of ${metrics.known} attractions with fresh status are operating`}">
+  return `<div class="dashboard-stat stat-operating${status.key === "transition" && metrics.operating == null ? " stat-paused" : ""}" aria-label="${metrics.known == null ? "Operating attractions unavailable" : `${metrics.operating} of ${metrics.known} attractions with fresh status are operating`}">
       <strong class="dashboard-stat-value">${metrics.operating == null ? "—" : `<span class="stat-primary">${metrics.operating}</span><span class="stat-secondary">/${metrics.known}</span>`}</strong><small class="dashboard-stat-label">Operating</small>
     </div>
-    <div class="dashboard-stat stat-median"><strong class="dashboard-stat-value">${metrics.medianWait == null ? "—" : `<span class="stat-primary">${metrics.medianWait}</span><span class="stat-secondary">min</span>`}</strong><small class="dashboard-stat-label">Median live wait</small></div>
+    <div class="dashboard-stat stat-median${status.key === "transition" && metrics.medianWait == null ? " stat-paused" : ""}"><strong class="dashboard-stat-value">${metrics.medianWait == null ? "—" : `<span class="stat-primary">${metrics.medianWait}</span><span class="stat-secondary">min</span>`}</strong><small class="dashboard-stat-label">Median live wait</small></div>
     ${dashboard.showCrowd ? `<div class="dashboard-stat stat-crowd ${metrics.crowdLevel == null ? "crowd-unavailable" : metrics.crowdLevel >= 8 ? "crowd-busy" : metrics.crowdLevel >= 5 ? "crowd-moderate" : "crowd-light"}" aria-label="${crowdNote ? `Crowd pressure unavailable: ${crowdNote}` : `Crowd pressure ${metrics.crowdLevel} out of 10, ${metrics.crowdText}${microTrend ? `, ${microTrend.label.toLowerCase()}` : ""}`}"><strong class="dashboard-stat-value">${metrics.crowdLevel == null ? "—" : `<span class="stat-primary">${metrics.crowdLevel}</span><span class="stat-secondary">/10</span>`}</strong><small class="dashboard-stat-label">Crowd pressure${microTrend ? `<span class="dashboard-stat-trend trend-${metrics.crowdTrend}" aria-hidden="true"><span class="dashboard-trend-arrow">${microTrend.symbol}</span>${microTrend.label}</span>` : crowdNote ? `<span class="dashboard-crowd-note" aria-hidden="true">${escapeHtml(crowdNote)}</span>` : ""}</small></div>` : ""}`;
 }
 
@@ -974,8 +975,26 @@ function dashboardConditionMarkup(state, schedule, status, crowd) {
       </div>
     </div>`;
   }
-  return `<div class="dashboard-metrics ${state.dashboard.showCrowd ? "" : "dashboard-two-stats"}">${dashboardMetricsMarkup(state.selectedParkId, schedule, status, crowd, state.dashboard)}</div>
-    ${state.dashboard.showHours && hours ? `<span class="park-hours">${escapeHtml(hours)}</span>` : ""}`;
+  const eventWindow = status.key === "transition" || status.key === "event";
+  const transition = status.key === "transition";
+  const event = status.event;
+  const zone = eventWindow && schedule?.timezone
+    ? displayTimeZone(schedule.timezone, state.useLocalTime, resolvedLocalTimeZone()) : null;
+  const regularHours = zone && schedule.openingTime && schedule.closingTime
+    ? formatTimeRange(schedule.openingTime, schedule.closingTime, zone) : "";
+  const eventHours = zone && event?.openingTime && event?.closingTime
+    ? formatTimeRange(event.openingTime, event.closingTime, zone) : "";
+  const metrics = dashboardMetrics(state.selectedParkId, schedule, status, crowd);
+  const handoff = transition ? `<div class="dashboard-event-summary">
+    <span class="eyebrow">Upcoming event</span>
+    <strong class="dashboard-event-name">${escapeHtml(event?.name || "Special Ticketed Event")}</strong>
+    <span class="dashboard-event-countdown">${escapeHtml(hours.replace(/^Event transition · /, ""))}</span>
+    ${state.dashboard.showHours && eventHours ? `<span class="dashboard-event-hours">${escapeHtml(eventHours)}</span>` : ""}
+    <p>${metrics.operating == null ? "Regular operations have ended. Live attraction availability may be limited until the event begins." : "Regular operations have ended. Live waits are shown for attractions reporting open."}</p>
+  </div>` : "";
+  return `${handoff}<div class="dashboard-metrics ${state.dashboard.showCrowd ? "" : "dashboard-two-stats"}">${dashboardMetricsMarkup(state.selectedParkId, schedule, status, crowd, state.dashboard)}</div>
+    ${!transition && state.dashboard.showHours && hours ? `<span class="park-hours">${escapeHtml(hours)}</span>` : ""}
+    ${state.dashboard.showHours && eventWindow && regularHours ? `<span class="park-hours dashboard-regular-hours">Regular hours · ${escapeHtml(regularHours)}</span>` : ""}`;
 }
 function dashboardWatchesMarkup(state = store.snapshot) {
   if (!state.dashboard.showWatches || !state.rules.length) return "";

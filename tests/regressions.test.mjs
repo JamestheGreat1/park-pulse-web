@@ -1549,6 +1549,16 @@ test('2.1 park overview only counts fresh known statuses and uses a live median'
   assert.equal(open.crowdLevel,4);
   assert.equal(calculate(6, {}, {key:'event'}, {kind:'level',level:4}).crowdLevel,null);
   assert.equal(calculate(6, {}, {key:'closed'}, {kind:'level',level:4}).medianWait,null);
+  const liveHandoff = calculate(6, {}, {key:'transition'}, {kind:'level',level:4});
+  assert.equal(liveHandoff.operating,2);
+  assert.equal(liveHandoff.medianWait,15);
+  assert.equal(liveHandoff.crowdLevel,null);
+  rides.splice(0, rides.length, {isOpen:false, operationalStatus:'CLOSED'}, {isOpen:true, stale:true, waitTime:45});
+  const pausedHandoff = calculate(6, {}, {key:'transition'}, null);
+  assert.equal(pausedHandoff.operating,null);
+  assert.equal(pausedHandoff.known,null);
+  assert.equal(pausedHandoff.medianWait,null);
+  assert.equal(calculate(6, {}, {key:'open'}, null).operating,0);
   rides.splice(0);
   assert.equal(calculate(6, {}, {key:'open'}, null).operating,null);
   assert.equal(calculate(6, {}, {key:'open'}, null).medianWait,null);

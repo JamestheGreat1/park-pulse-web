@@ -9,6 +9,8 @@ const { chromium } = require(require.resolve('playwright', { paths: [process.env
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     let eventActive = false;
+    let eventTransition = false;
+    let transitionRideOpen = false;
     await context.route('https://parkpulse-api.jamesp5297.workers.dev/**', async route => {
       const url = new URL(route.request().url());
       if (url.pathname === '/health') return; // Deliberately unresolved: UI must still work.
@@ -17,14 +19,15 @@ const { chromium } = require(require.resolve('playwright', { paths: [process.env
       const iso = minutes => new Date(now + minutes * 60000).toISOString();
       const parkHours = {
         date: iso(0).slice(0, 10), timezone: 'UTC',
-        openingTime: iso(-60), closingTime: iso(60),
-        ticketedEvents: eventActive ? [{ openingTime: iso(-10), closingTime: iso(60) }] : []
+        openingTime: iso(-60), closingTime: iso(eventTransition ? -10 : 60),
+        ticketedEvents: eventTransition ? [{ name: 'Test Party', openingTime: iso(40), closingTime: iso(120) }]
+          : eventActive ? [{ openingTime: iso(-10), closingTime: iso(60) }] : []
       };
       const data = match ? {
         parkPulseFormat: 2, parkHours: match[1] === '6' ? parkHours : null, crowdLevel: { available: false, reason: 'building' },
         rides: [{
           id: match[1] === '5' ? 'epcot:test' : `test:${match[1]}`, name: 'Test Mountain',
-          isOpen: true, waitTime: 30, lastUpdated: iso(-5), source: 'test',
+          isOpen: !eventTransition || transitionRideOpen, waitTime: eventTransition && !transitionRideOpen ? null : 30, lastUpdated: iso(-5), source: 'test',
           typicalWait: 60, baselineReady: true, baselineDays: 10, baselineMinutes: 120
         }]
       } : {};
@@ -42,6 +45,17 @@ const { chromium } = require(require.resolve('playwright', { paths: [process.env
     assert.match(await page.locator('.refresh-copy').innerText(), /Checked just now/);
     assert.match(await page.locator('.ride-card .updated').first().innerText(), /Wait posted 5m ago/);
     await page.getByText('Not enough data', { exact: true }).waitFor();
+    eventTransition = true;
+    await page.getByRole('button', { name: 'Refresh live ride data' }).click();
+    await page.locator('.dashboard-event-summary').getByText('Test Party').waitFor();
+    assert.match(await page.locator('.dashboard-event-countdown').innerText(), /Starts in/);
+    assert.equal(await page.locator('.dashboard-stat.stat-operating.stat-paused .dashboard-stat-value').innerText(), '—');
+    assert.match(await page.locator('.dashboard-regular-hours').innerText(), /Regular hours/);
+    transitionRideOpen = true;
+    await page.getByRole('button', { name: 'Refresh live ride data' }).click();
+    await page.locator('.dashboard-stat.stat-operating:not(.stat-paused) .stat-primary').getByText('1', { exact: true }).waitFor();
+    assert.match(await page.locator('.dashboard-stat.stat-median').innerText(), /30/);
+    eventTransition = false;
     eventActive = true;
     await page.getByRole('button', { name: 'Refresh live ride data' }).click();
     await page.getByText('Paused for event', { exact: true }).waitFor();

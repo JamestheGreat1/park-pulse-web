@@ -1,3 +1,10 @@
+## 2.1.5 — 2026-12-10
+
+- Highlight upcoming ticketed events and their countdown during the regular-to-event handoff.
+- Use neutral unavailable metrics when no fresh operating attractions are reported during the handoff; keep fresh operating rides and waits visible.
+- Keep regular operating hours visible alongside ticketed hours when hours are enabled.
+- Preserve normal-day crowd comparison suppression, scheduled refresh, and existing ride watches.
+
 ## 2.1.4 — 2026-12-03
 
 - Distinguish refresh checks from ride feed timestamps.

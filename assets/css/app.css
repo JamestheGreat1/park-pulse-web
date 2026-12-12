@@ -6052,3 +6052,11 @@ body{
 #view-explore .dashboard-metrics > .dashboard-stat.stat-paused .dashboard-stat-value{color:var(--muted)}
 #view-explore.dashboard-compact .dashboard-event-summary{padding:10px 12px;gap:4px}
 @media(forced-colors:active){#view-explore .dashboard-event-summary{border:1px solid CanvasText;box-shadow:none}}
+
+/* Single watches can use the full card. Keep long expiration choices
+   separate from the label on compact phones. */
+.dashboard-watch-list > .dashboard-watch:only-child{grid-column:1 / -1}
+@media(max-width:420px){
+  #watchForm .duration-row{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+  #watchForm .duration-row select{width:100%;min-width:0;max-width:100%}
+}

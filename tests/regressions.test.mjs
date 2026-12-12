@@ -206,7 +206,7 @@ test('sync failures stay pending; queued writes preserve the latest rules', asyn
   const calls = [];
   let release;
   const context = vm.createContext({
-    rulesSynced: false, syncQueue: Promise.resolve(), pushOn: true,
+    rulesSynced: false, syncQueue: Promise.resolve(), pushOn: true, disablingPush: false,
     store: { snapshot: { rules: [{ rideId: 'old' }] } },
     syncRules: async rules => {
       calls.push(rules);
@@ -1615,9 +1615,9 @@ test('time-zone setting describes the chosen park time rather than Orlando', () 
 test('freshness copy distinguishes the park check, wait posts, and status updates', () => {
   const code = app.slice(app.indexOf('function dashboardRefreshCopy('), app.indexOf('function renderRefreshCopy('))
     + app.slice(app.indexOf('function rideStatus('), app.indexOf('function toast('));
-  const rideData = { refreshing: false, updatedAt: 'app' };
+  const rideData = { refreshing: false, updatedAt: 'app', checkedAt() { return this.updatedAt; } };
   const ctx = vm.createContext({
-    rideData, relativeTime: timestamp => timestamp === 'app' ? 'just now' : '5m ago',
+    rideData, store: { snapshot: {selectedParkId: 6} }, relativeTime: timestamp => timestamp === 'app' ? 'just now' : '5m ago',
     isRideStale: ride => Boolean(ride.stale), minutesLabel: String
   });
   vm.runInContext(code, ctx);
@@ -1640,4 +1640,69 @@ test('crowd unavailability distinguishes event, transition, missing hours, and s
   assert.equal(reason({key:'unknown'}, null), 'Hours unavailable');
   assert.equal(reason({key:'open'}, {reason:'building'}), 'Not enough data');
   assert.equal(reason({key:'open'}, {reason:'ticketed-event'}), 'Paused for event');
+});
+
+test('Today expires at 3 am park time across both US clock changes', () => {
+  const ctx=vm.createContext({parkTimezone:id=>id===6?'America/New_York':'America/Los_Angeles'});
+  vm.runInContext(app.slice(app.indexOf('function zoneParts('),app.indexOf('function dateKeyInZone('))+
+    app.slice(app.indexOf('function zonedDateToUtc('),app.indexOf('function durationExpiry(')),ctx);
+  for (const [id,now,end] of [
+    [6,'2026-03-07T21:00Z','2026-03-08T07:00Z'],[16,'2026-03-07T21:00Z','2026-03-08T10:00Z'],
+    [6,'2026-10-31T21:00Z','2026-11-01T08:00Z'],[16,'2026-10-31T21:00Z','2026-11-01T11:00Z']
+  ]) assert.equal(ctx.parkDayEnd(id,new Date(now)),Date.parse(end));
+});
+
+test('blocked or unreadable preferences do not overwrite saved watches', () => {
+  for (const getItem of [()=>{throw new Error('disabled')},()=> 'null',()=>'{bad',()=> '{"rules":5}']) {
+    let writes=0;
+    const ctx=vm.createContext({EventTarget,CustomEvent,structuredClone,window:{},
+      localStorage:{getItem,setItem:()=>writes++}});
+    vm.runInContext(legacyStoreHarnessCode()+';store.selectPark(5);globalThis.s=store;',ctx);
+    assert.equal(ctx.s.snapshot.selectedParkId,5);
+    assert.equal(ctx.s.storageAvailable,false);
+    assert.equal(writes,0);
+  }
+});
+
+test('another tab can update watches without switching the current park', () => {
+  const ctx=vm.createContext({EventTarget,CustomEvent,structuredClone,window:{},
+    localStorage:{getItem:()=>null,setItem:()=>{}}});
+  vm.runInContext(legacyStoreHarnessCode()+';globalThis.s=store;',ctx);
+  const rule={rideId:'epcot:test-track',rideName:'Test Track',parkId:5,reopen:true};
+  ctx.s.receiveWatches({key:'parkpulse.rideWatcher.v1',newValue:JSON.stringify({selectedParkId:5,rules:[rule]})});
+  assert.equal(ctx.s.snapshot.selectedParkId,6);
+  assert.equal(ctx.s.snapshot.rules[0].rideId,rule.rideId);
+});
+
+test('notification clicks stay in the app and retain valid ride links', async () => {
+  const scope='https://app.example/', handlers={}, opened=[];
+  const ctx=vm.createContext({URL,self:{registration:{scope},
+    clients:{matchAll:async()=>[],openWindow:async u=>opened.push(u)},
+    addEventListener:(name,fn)=>{handlers[name]=fn}}});
+  vm.runInContext(fs.readFileSync(new URL('../service-worker.js',import.meta.url),'utf8'),ctx);
+  for (const url of ['?ride=mk%3Aspace-mountain','https://unrelated.example/x','/rc-2-1/','https://[']) {
+    let done;
+    handlers.notificationclick({notification:{close(){},data:{url}},waitUntil:p=>{done=p}});
+    await done;
+  }
+  assert.deepEqual(opened,[scope+'?ride=mk%3Aspace-mountain',scope,scope,scope]);
+});
+
+test('overlapping resort refreshes only queue parks outside the current request', async () => {
+  const code=fs.readFileSync(new URL('../assets/js/api.js',import.meta.url),'utf8');
+  const calls=[];
+  let release;
+  const pending=new Promise(resolve=>release=resolve);
+  const ctx=vm.createContext({EventTarget,Event,PARKS:[{id:5},{id:6},{id:16}],navigator:{onLine:true},
+    localStorage:{getItem:()=>null,setItem:()=>{}},
+    fetchPark:async id=>{calls.push(id);await pending;return {rides:[]}}});
+  vm.runInContext(code.slice(code.indexOf('export class RideData'),code.indexOf('export const rideData'))
+    .replace('export ','')+';globalThis.r=new RideData();',ctx);
+  const first=ctx.r.refresh({parkIds:[5,6]});
+  await ctx.r.refresh({parkIds:[6,16]});
+  await ctx.r.refresh({parkIds:[5,6,16]});
+  release();
+  await first;
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls,[5,6,16]);
 });

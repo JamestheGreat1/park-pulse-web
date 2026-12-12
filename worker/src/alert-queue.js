@@ -63,7 +63,7 @@ export async function enqueueRideAlerts(env, alerts, now = Date.now()) {
 export function pendingAlertValid(pending, ride, rule, now = Date.now()) {
   if (!ride || !rule || now >= Number(pending.expires_at)) return false;
   if (rule.expiresAt != null && Number(rule.expiresAt) <= now) return false;
-  if (ride.sourceMissing) return false;
+  if (ride.sourceMissing || ride.sourceStale) return false;
   if (pending.kind === "reopen") return Boolean(ride.isOpen && rule.reopen);
   return pending.kind === "wait" &&
     ride.isOpen &&
@@ -107,13 +107,18 @@ export async function processPendingRideAlerts(env, {
     : [now, now, now, RETRY_BATCH_LIMIT])).all()).results || [];
 
   for (const pending of rows) {
+    // A new transition can replace an older target while a send is
+    // pending. Only this generation and its current lease may be changed.
+    const lease = now + LEASE_MS;
+    const identity = [pending.endpoint, pending.ride_key, pending.kind, pending.created_at];
+    const owned = "endpoint=? AND ride_key=? AND kind=? AND created_at=? AND lease_until=?";
     const claimed = await env.DB.prepare(
       `UPDATE pending_ride_alerts SET lease_until=?
-       WHERE endpoint=? AND ride_key=? AND kind=?
+       WHERE endpoint=? AND ride_key=? AND kind=? AND created_at=?
          AND next_attempt_at<=? AND expires_at>?
          AND (lease_until IS NULL OR lease_until<=?)`
     ).bind(
-      now + LEASE_MS, pending.endpoint, pending.ride_key, pending.kind,
+      lease, ...identity,
       now, now, now
     ).run();
     if (Number(claimed?.meta?.changes || 0) !== 1) continue;
@@ -125,8 +130,8 @@ export async function processPendingRideAlerts(env, {
     );
     const discard = async () => {
       await env.DB.prepare(
-        "DELETE FROM pending_ride_alerts WHERE endpoint=? AND ride_key=? AND kind=?"
-      ).bind(pending.endpoint, pending.ride_key, pending.kind).run();
+        `DELETE FROM pending_ride_alerts WHERE ${owned}`
+      ).bind(...identity, lease).run();
       summary.discarded++;
     };
 
@@ -140,8 +145,8 @@ export async function processPendingRideAlerts(env, {
     if (!ride || ride.sourceMissing || ride.sourceStale) {
       await env.DB.prepare(
         `UPDATE pending_ride_alerts SET lease_until=NULL,next_attempt_at=?
-         WHERE endpoint=? AND ride_key=? AND kind=?`
-      ).bind(now + 5 * 60 * 1000, pending.endpoint, pending.ride_key, pending.kind).run();
+         WHERE ${owned}`
+      ).bind(now + 5 * 60 * 1000, ...identity, lease).run();
       continue;
     }
 
@@ -180,8 +185,8 @@ export async function processPendingRideAlerts(env, {
            DO UPDATE SET last_sent=excluded.last_sent`
         ).bind(pending.endpoint, pending.ride_key, pending.kind, Date.now()),
         env.DB.prepare(
-          "DELETE FROM pending_ride_alerts WHERE endpoint=? AND ride_key=? AND kind=?"
-        ).bind(pending.endpoint, pending.ride_key, pending.kind)
+          `DELETE FROM pending_ride_alerts WHERE ${owned}`
+        ).bind(...identity, lease)
       ]);
       summary.delivered++;
       if (Number(pending.attempts) > 0) summary.retried++;
@@ -192,10 +197,10 @@ export async function processPendingRideAlerts(env, {
       await env.DB.prepare(
         `UPDATE pending_ride_alerts
          SET attempts=attempts+1, next_attempt_at=?,lease_until=NULL
-         WHERE endpoint=? AND ride_key=? AND kind=?`
+         WHERE ${owned}`
       ).bind(
         Math.min(Number(pending.expires_at), now + backoff(Number(pending.attempts))),
-        pending.endpoint, pending.ride_key, pending.kind
+        ...identity, lease
       ).run();
     }
   }

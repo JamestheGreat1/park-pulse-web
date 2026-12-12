@@ -185,5 +185,5 @@ console.log(enableHistoryCron
     (enableLiveProbe ? "one-device live observation opt-in; general alerts off." :
       enableTestPush ? "device-only push testing on; live ride alerts off." : "notifications disabled; production unchanged.")
   : "Cron disabled; subscription endpoints gated; production source remains unchanged.");
-console.log("Next: cd .parkpulse-staging/worker && npm install --no-save --package-lock=false");
+console.log("Next: cd .parkpulse-staging/worker && npm ci");
 console.log("      npx wrangler deploy --config ./wrangler.toml --dry-run");

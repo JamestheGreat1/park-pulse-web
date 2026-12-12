@@ -17,9 +17,10 @@ test("stable dashboard preserves approved layout and park-state behavior", () =>
   const preview = read("preview-2-1/assets/js/app.js");
   const shared = [
     "parkOperatingState", "closedParkReason", "parkFeatureMarkup",
-    "crowdPresentation", "dashboardMetrics",
-    "dashboardConditionMarkup",
-    "renderParkHours", "renderRideDataUpdate",
+    "crowdPresentation",
+    // The stable event handoff intentionally differs from the 2.1 preview.
+    // Test its rendered behavior in browser-smoke and regressions instead.
+    "renderRideDataUpdate",
   ];
   for (const name of shared) {
     assert.equal(functionBody(app, name), functionBody(preview, name),

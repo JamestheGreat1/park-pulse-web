@@ -429,9 +429,9 @@ test("backend Worker identity remains independent of the 2.1 PWA release", () =>
   const worker=read("worker/src/index.js");
   const pkg=JSON.parse(read("worker/package.json"));
   const app=JSON.parse(read("version.json"));
-  assert.equal(pkg.version,"2.0.4");
-  assert(worker.includes('const VERSION = "2.0.4";'));
-  assert.equal(app.version,"2.1.5");
+  assert.match(pkg.version,/^\d+\.\d+\.\d+$/);
+  assert(worker.includes(`const VERSION = "${pkg.version}";`));
+  assert(read("assets/js/app.js").includes(`const APP_VERSION = "${app.version}";`));
   assert.equal(app.channel,"stable");
 });
 
@@ -679,7 +679,7 @@ test("simulated staging endpoint is scoped to the registering device and cannot 
   });
   vm.runInContext(source.slice(sharedStart,sharedEnd),ctx);
   const handler=vm.runInContext(
-    "(async(request,env)=>{const url=new URL(request.url);const cors={};"+
+    "(async(request,env)=>{const url=new URL(request.url);const cors={};const subscriptionBody=await request.json();"+
       source.slice(start,end)+"return {status:404};})",ctx);
   const req=(kind,subscription=sub,rideId=rule.rideId)=>({
     method:"POST",url:"https://parkpulse-api-staging.jamesp5297.workers.dev/subscriptions/test-alert",
@@ -846,7 +846,7 @@ test("staging cron probe arm API requires a registered subscribed watch and expl
     catalogRideByKey:id=>id===rideId?{name:"Indiana Jones Adventure",parkId:16}:null,
     json:(body,status)=>({body,status})
   });
-  const fn=vm.runInContext("(async(request,env)=>{const url=new URL(request.url);const cors={};"+
+  const fn=vm.runInContext("(async(request,env)=>{const url=new URL(request.url);const cors={};const subscriptionBody=await request.json();"+
     src.slice(start,end)+"return {status:404};})",ctx);
   function req(extra={}){return{method:"POST",url:"https://parkpulse-api-staging.jamesp5297.workers.dev/subscriptions/cron-probe",
     json:async()=>({subscription:sub,kind:"wait",rideId,confirm:true,...extra})};}

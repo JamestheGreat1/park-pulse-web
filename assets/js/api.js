@@ -1,4 +1,4 @@
-import { PARKS, isSingleRiderName, normalizeRideName } from "./data.js?v=2.1.5";
+import { PARKS, isSingleRiderName, normalizeRideName } from "./data.js?v=2.1.6";
 
 const config = window.PARKPULSE_CONFIG || {};
 export const workerBase = String(config.WORKER_BASE || "").replace(/\/$/, "");
@@ -110,6 +110,9 @@ export async function fetchPark(parkId) {
     };
   }
 
+  if (workerBase || (!Array.isArray(payload?.lands) && !Array.isArray(payload?.rides))) {
+    throw new Error("Invalid park data");
+  }
   return {
     rides: parseLegacyQueueTimes(parkId, payload),
     parkHours: null,
@@ -142,6 +145,8 @@ export class RideData extends EventTarget {
     this.hoursByPark = new Map();
     this.crowdByPark = new Map();
     this.updatedAt = null;
+    this.checkedByPark = new Map();
+    this.activeParkIds = new Set();
     this.refreshing = false;
     this.pendingParkIds = new Set();
     this.error = null;
@@ -152,6 +157,7 @@ export class RideData extends EventTarget {
         for (const [id, data] of saved.parks) {
           if (!PARKS.some((park) => park.id === Number(id)) || !Array.isArray(data.rides)) continue;
           this.byPark.set(Number(id), data.rides);
+          this.checkedByPark.set(Number(id), data.checkedAt || saved.updatedAt || null);
           this.hoursByPark.set(Number(id), data.parkHours || null);
           this.crowdByPark.set(Number(id), null);
         }
@@ -168,6 +174,10 @@ export class RideData extends EventTarget {
     return [...this.byPark.values()].flat();
   }
 
+  checkedAt(id) {
+    return this.checkedByPark.get(Number(id)) || null;
+  }
+
   hoursForPark(id) {
     return this.hoursByPark.get(Number(id)) || null;
   }
@@ -177,7 +187,11 @@ export class RideData extends EventTarget {
   }
 
   rideById(id) {
-    return this.allRides().find((ride) => String(ride.id) === String(id)) || null;
+    for (const rides of this.byPark.values()) {
+      const found = rides.find(ride => String(ride.id) === String(id));
+      if (found) return found;
+    }
+    return null;
   }
 
   rideByName(parkId, name) {
@@ -193,9 +207,12 @@ export class RideData extends EventTarget {
     const targets = PARKS.filter((park) => requested.has(park.id));
     if (!targets.length) return;
     if (this.refreshing) {
-      for (const park of targets) this.pendingParkIds.add(park.id);
+      for (const park of targets) {
+        if (!this.activeParkIds.has(park.id)) this.pendingParkIds.add(park.id);
+      }
       return;
     }
+    this.activeParkIds = new Set(targets.map(park => park.id));
     this.refreshing = true;
     this.dispatchEvent(new Event("status"));
 
@@ -205,10 +222,12 @@ export class RideData extends EventTarget {
       );
 
       let ok = 0;
+      const checkedAt = new Date().toISOString();
       for (const result of results) {
         if (result.status === "fulfilled") {
           const [id, data] = result.value;
           this.byPark.set(id, data.rides || []);
+          this.checkedByPark.set(id, checkedAt);
           this.hoursByPark.set(id, data.parkHours || null);
           this.crowdByPark.set(id, data.crowdLevel || null);
           ok++;
@@ -216,7 +235,7 @@ export class RideData extends EventTarget {
       }
 
       if (!ok) throw new Error("Could not load live ride data");
-      this.updatedAt = new Date().toISOString();
+      this.updatedAt = checkedAt;
       this.error = ok === targets.length ? null : "Some park data could not be refreshed.";
 
       const sources = new Set(this.allRides().map((ride) => ride.source).filter(Boolean));
@@ -225,7 +244,7 @@ export class RideData extends EventTarget {
         localStorage.setItem("parkpulse.lastGoodRides.v1", JSON.stringify({
           updatedAt: this.updatedAt,
           parks: [...this.byPark].map(([id, rides]) => [id, {
-            rides, parkHours: this.hoursByPark.get(id)
+            rides, parkHours: this.hoursByPark.get(id), checkedAt: this.checkedAt(id)
           }])
         }));
       } catch { /* Live data remains usable when storage is full or blocked. */ }
@@ -234,6 +253,7 @@ export class RideData extends EventTarget {
         ? "ParkPulse couldn't reach live ride data."
         : "You're offline. Live ride data is unavailable.";
     } finally {
+      this.activeParkIds.clear();
       this.refreshing = false;
       this.dispatchEvent(new Event("update"));
       if (this.pendingParkIds.size) {

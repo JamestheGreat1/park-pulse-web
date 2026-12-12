@@ -1,10 +1,10 @@
-import { sendNotification } from "web-push-neo";
+import { generateRequestDetails } from "web-push-neo";
 import { PARKS as ENABLED_PARKS, parkTimezone } from "../../assets/js/catalog.js";
 import { disneylandRidesForPark } from "./disneyland-rides.js";
 import { liveRideDisplayName } from "./live-ride-names.js";
 import { ensureAlertQueueSchema, enqueueRideAlerts, processPendingRideAlerts, pruneExpiredRideAlerts } from "./alert-queue.js";
 
-const VERSION = "2.0.4";
+const VERSION = "2.0.5";
 const NOTIFICATION_COOLDOWN_MS = 30 * 60 * 1000;
 const LIVE_FRESHNESS_MS = 15 * 60 * 1000;
 const BASELINE_REFRESH_MS = 24 * 60 * 60 * 1000;
@@ -103,8 +103,7 @@ const PARKS = new Map([
   return [id, { ...config, name: park.name, themeParksId: park.themeParksId, timezone: parkTimezone(id), resortId: park.resortId }];
 }));
 
-// The curated California catalog is staged here but remains completely inactive
-// while Disneyland Resort and its parks have enabled:false in catalog.js.
+// Include the curated California catalog for each enabled Disneyland Resort park.
 for (const park of ENABLED_PARKS.filter((item) => item.resortId === "dlr")) {
   const rides = disneylandRidesForPark(park.id);
   if (!rides.length) throw new Error(`No curated rides for enabled park: ${park.id}`);
@@ -126,6 +125,21 @@ export default {
       if (env.STAGING_MODE === "true" && !stagingPushTestReady(env) &&
           url.pathname.startsWith("/subscriptions")) {
         return json({ error: "Push is disabled in staging", code: "STAGING_PUSH_DISABLED" }, 403, cors);
+      }
+      let subscriptionBody;
+      if (url.pathname.startsWith("/subscriptions") && ["POST", "DELETE"].includes(request.method)) {
+        const origin = request.headers.get("Origin");
+        if (origin !== null && origin !== env.APP_ORIGIN) {
+          return json({ error: "Origin not allowed" }, 403, cors);
+        }
+        if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("Content-Type") || "")) {
+          return json({ error: "Expected JSON" }, 415, cors);
+        }
+        try {
+          subscriptionBody = await readSubscriptionBody(request);
+        } catch (error) {
+          return json({ error: "Invalid subscription request" }, error instanceof RangeError ? 413 : 400, cors);
+        }
       }
       if (request.method === "GET" && url.pathname === "/health") {
         const notificationEngine = await getNotificationHealth(env);
@@ -254,35 +268,30 @@ export default {
       }
 
       if (request.method === "POST" && url.pathname === "/subscriptions") {
-        await ensureNotificationSchema(env);
-        const body = await request.json();
+        const body = subscriptionBody;
         const subscription = validateSubscription(body?.subscription);
-        if (!subscription) return json({ error: "Invalid push subscription" }, 400, cors);
-
-        const rawRules = Array.isArray(body?.rules)
-          ? body.rules
-          : Array.isArray(body?.watchIds)
-            ? body.watchIds
-            : [];
-
-        const rules = normalizeRules(rawRules).slice(0, 100);
-
-        await env.DB.prepare(
+        if (!subscription || !await validDeviceKey(subscription.p256dh)) {
+          return json({ error: "Invalid push subscription" }, 400, cors);
+        }
+        const rawRules = body.rules ?? body.watchIds;
+        if (!Array.isArray(rawRules) || rawRules.length > 128 ||
+            rawRules.some(item => !["string", "number"].includes(typeof (item?.rideId ?? item)) ||
+              !String(item?.rideId ?? item).trim() || String(item?.rideId ?? item).length > 120)) {
+          return json({ error: "Invalid watch list" }, 400, cors);
+        }
+        const rules = normalizeRules(rawRules);
+        // An endpoint alone is not proof of ownership. A new subscription
+        // receives a new endpoint, existing devices retain their key pair.
+        const saved = await env.DB.prepare(
           `INSERT INTO subscriptions(endpoint,p256dh,auth,watch_ids,updated_at)
            VALUES(?,?,?,?,?)
            ON CONFLICT(endpoint) DO UPDATE SET
-             p256dh=excluded.p256dh,
-             auth=excluded.auth,
              watch_ids=excluded.watch_ids,
-             updated_at=excluded.updated_at`
-        ).bind(
-          subscription.endpoint,
-          subscription.p256dh,
-          subscription.auth,
-          JSON.stringify(rules),
-          Date.now()
-        ).run();
-
+             updated_at=excluded.updated_at
+           WHERE subscriptions.auth=excluded.auth AND subscriptions.p256dh=excluded.p256dh`
+        ).bind(subscription.endpoint, subscription.p256dh, subscription.auth,
+          JSON.stringify(rules), Date.now()).run();
+        if (!saved.meta?.changes) return json({ error: "Subscription mismatch" }, 403, cors);
         return json({ ok: true, watched: rules.length }, 200, cors);
       }
 
@@ -295,7 +304,7 @@ export default {
           return json({ error: "Staging scheduled tests are disabled", code: "STAGING_PROBE_DISABLED" },
             403, cors);
         }
-        const body = await request.json().catch(() => ({}));
+        const body = subscriptionBody;
         const subscription = validateSubscription(body?.subscription);
         const kind = body?.kind;
         const rideId = String(body?.rideId || "");
@@ -369,7 +378,7 @@ export default {
         if (!stagingLiveProbeReady(env)) {
           return json({ error: "Live observation is disabled", code: "LIVE_PROBE_DISABLED" }, 403, cors);
         }
-        const body = await request.json().catch(() => ({}));
+        const body = subscriptionBody;
         const subscription = validateSubscription(body?.subscription);
         const rideId = String(body?.rideId || "");
         const kind = body?.kind;
@@ -435,7 +444,7 @@ export default {
       // Device-scoped readback. Never leak the monitored subscription endpoint.
       if (request.method === "POST" && url.pathname === "/subscriptions/live-probe/status") {
         if (!stagingLiveProbeReady(env)) return json({ error: "Not found" }, 404, cors);
-        const body = await request.json().catch(() => ({}));
+        const body = subscriptionBody;
         const subscription = validateSubscription(body?.subscription);
         if (!subscription) return json({ error: "Invalid staging subscription" }, 400, cors);
         const row = await env.DB.prepare(
@@ -467,7 +476,7 @@ export default {
           return json({ error: "Staging push testing is disabled", code: "STAGING_PUSH_DISABLED" },
             403, cors);
         }
-        const body = await request.json().catch(() => ({}));
+        const body = subscriptionBody;
         const subscription = validateSubscription(body?.subscription);
         const kind = body?.kind;
         const rideKey = String(body?.rideId || "");
@@ -560,29 +569,25 @@ export default {
       }
 
       if (request.method === "POST" && url.pathname === "/subscriptions/test") {
-        const body = await request.json().catch(() => ({}));
+        const body = subscriptionBody;
         const subscription = validateSubscription(body?.subscription);
         if (!subscription) return json({ error: "Invalid push subscription", code: "INVALID_SUBSCRIPTION" }, 400, cors);
-        if (env.STAGING_MODE === "true") {
-          // The preview has a public URL. Never allow arbitrary push endpoints to
-          // use our staging credentials: this endpoint is ONLY for registered
-          // subscriptions in the separate staging D1 database.
-          const registered = await env.DB.prepare(
-            "SELECT endpoint,p256dh,auth FROM subscriptions WHERE endpoint=?"
-          ).bind(subscription.endpoint).first();
-          if (!registered || registered.p256dh !== subscription.p256dh ||
-              registered.auth !== subscription.auth) {
-            return json({ error: "Register on this staging app before testing", code: "NOT_REGISTERED" },
-              403, cors);
-          }
-          // One deliberate device test per minute per subscription.
-          const recent = await env.DB.prepare(
-            "SELECT last_sent FROM notification_log_v2 WHERE endpoint=? AND ride_key=? AND kind=?"
-          ).bind(subscription.endpoint, "staging:device-test", "device-test").first();
-          if (recent && Date.now() - Number(recent.last_sent) < 60000) {
-            return json({ error: "Try another test after one minute", code: "TEST_COOLDOWN" },
-              429, cors);
-          }
+        const registered = await env.DB.prepare(
+          "SELECT endpoint,p256dh,auth FROM subscriptions WHERE endpoint=?"
+        ).bind(subscription.endpoint).first();
+        if (!registered || registered.p256dh !== subscription.p256dh || registered.auth !== subscription.auth) {
+          return json({ error: "Sync this device before testing", code: "NOT_REGISTERED" }, 403, cors);
+        }
+        // Claim the minute before sending so simultaneous test taps cannot race.
+        const now = Date.now();
+        const claim = await env.DB.prepare(
+          `INSERT INTO notification_log_v2(endpoint,ride_key,kind,last_sent) VALUES(?,?,?,?)
+           ON CONFLICT(endpoint,ride_key,kind) DO UPDATE SET last_sent=excluded.last_sent
+           WHERE notification_log_v2.last_sent <= ?`
+        ).bind(subscription.endpoint, env.STAGING_MODE === "true" ? "staging:device-test" : "device-test",
+          "device-test", now, now - 60000).run();
+        if (!claim.meta?.changes) {
+          return json({ error: "Try another test after one minute", code: "TEST_COOLDOWN" }, 429, cors);
         }
 
         try {
@@ -601,16 +606,9 @@ export default {
             }, 410, cors);
           }
 
-          if (env.STAGING_MODE === "true") {
-            await env.DB.prepare(
-              `INSERT INTO notification_log_v2(endpoint,ride_key,kind,last_sent)
-               VALUES(?,?,?,?)
-               ON CONFLICT(endpoint,ride_key,kind) DO UPDATE SET last_sent=excluded.last_sent`
-            ).bind(subscription.endpoint, "staging:device-test", "device-test", Date.now()).run();
-          }
           return json({ ok: true, delivered: true }, 200, cors);
         } catch (error) {
-          console.warn("Push test failed", error);
+          console.warn("Push test failed", error?.pushStatus || error?.code || "send-failed");
 
           if (error?.code === "PUSH_CONFIG_MISSING") {
             return json({
@@ -636,25 +634,22 @@ export default {
       }
 
       if (request.method === "DELETE" && url.pathname === "/subscriptions") {
-        const body = await request.json().catch(() => ({}));
-        if (!body?.endpoint) return json({ error: "endpoint required" }, 400, cors);
-
-        await env.DB.prepare("DELETE FROM subscriptions WHERE endpoint = ?")
-          .bind(body.endpoint).run();
-
-        await env.DB.prepare("DELETE FROM notification_log_v2 WHERE endpoint = ?")
-          .bind(body.endpoint).run().catch(() => {});
-
-        await env.DB.prepare("DELETE FROM pending_ride_alerts WHERE endpoint = ?")
-          .bind(body.endpoint).run().catch(() => {});
-
+        const sub = validateSubscription(subscriptionBody?.subscription);
+        if (!sub) return json({ error: "Subscription keys required" }, 400, cors);
+        const owner = "SELECT endpoint FROM subscriptions WHERE endpoint=? AND auth=? AND p256dh=?";
+        const results = await env.DB.batch(["pending_ride_alerts", "notification_log_v2", "subscriptions"].map(
+          table => env.DB.prepare(`DELETE FROM ${table} WHERE endpoint IN (${owner})`)
+            .bind(sub.endpoint, sub.auth, sub.p256dh)
+        ));
+        if (!results[2].meta?.changes) return json({ error: "Subscription mismatch" }, 403, cors);
         return json({ ok: true }, 200, cors);
       }
 
 
       return json({ error: "Not found" }, 404, cors);
     } catch (error) {
-      console.error(error);
+      if (error instanceof URIError) return json({ error: "Invalid URL" }, 400, cors);
+      console.error("Request failed", error?.name || "unknown");
       return json({ error: "Internal error" }, 500, cors);
     }
   },
@@ -770,7 +765,7 @@ function isFreshSourceRide(ride, now = Date.now()) {
   if (!ride || ride.sourceMissing || ride.sourceStale) return false;
   const updated = sourceTimestampMs(ride);
   if (!updated) return false;
-  return now - updated <= LIVE_FRESHNESS_MS;
+  return updated <= now + 60000 && now - updated <= LIVE_FRESHNESS_MS;
 }
 
 function chooseFreshRide(primaryRide, fallbackRide, now = Date.now()) {
@@ -862,7 +857,9 @@ async function fetchParkHours(park, env) {
         "User-Agent": `ParkPulse/${VERSION}`,
         ...(env.THEMEPARKS_API_KEY ? { "x-api-key": env.THEMEPARKS_API_KEY } : {})
       },
-      cf: { cacheEverything: true, cacheTtl: 300 }
+      signal: globalThis.AbortSignal?.timeout(5000),
+      redirect: "manual",
+      cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 300, "400-599": -1 } }
     }
   );
 
@@ -933,7 +930,9 @@ async function fetchThemeParksRides(parkId, park, env) {
         "User-Agent": `ParkPulse/${VERSION}`,
         ...(env.THEMEPARKS_API_KEY ? { "x-api-key": env.THEMEPARKS_API_KEY } : {})
       },
-      cf: { cacheEverything: true, cacheTtl: 240 }
+      signal: globalThis.AbortSignal?.timeout(4500),
+      redirect: "manual",
+      cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 240, "400-599": -1 } }
     }
   );
 
@@ -984,7 +983,9 @@ async function fetchQueueTimesRides(parkId, park) {
         Accept: "application/json",
         "User-Agent": `ParkPulse/${VERSION}`
       },
-      cf: { cacheEverything: true, cacheTtl: 240 }
+      signal: globalThis.AbortSignal?.timeout(4500),
+      redirect: "manual",
+      cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 240, "400-599": -1 } }
     }
   );
 
@@ -1033,7 +1034,8 @@ async function fetchQueueTimesRides(parkId, park) {
 
 async function addDisplayFallbacks(env, parkId, park, snapshot) {
   const byKey = new Map(snapshot.rides.map((item) => [item.id, item]));
-  const staleRows = await readStaleParkRows(env, parkId);
+  const staleRows = park.rides.every(ride => byKey.has(ride.key))
+    ? [] : await readStaleParkRows(env, parkId);
   const staleByKey = new Map(staleRows.map((item) => [String(item.id), item]));
 
   for (const catalogRide of park.rides) {
@@ -1100,8 +1102,8 @@ async function attachCurrentBaselines(env, rides) {
   try {
     const rows = (await env.DB.prepare(
       `SELECT ride_key,median_wait,p25_wait,p75_wait,sample_days,sample_minutes
-       FROM ride_baseline WHERE slot_minute=?`
-    ).bind(slotMinute).all()).results || [];
+       FROM ride_baseline WHERE ride_key IN (SELECT value FROM json_each(?)) AND slot_minute=?`
+    ).bind(JSON.stringify(rides.map(ride => ride.id)), slotMinute).all()).results || [];
 
     const byRide = new Map(rows.map((row) => [String(row.ride_key), row]));
 
@@ -1499,27 +1501,64 @@ function staleRowToRide(row) {
   };
 }
 
+async function readSubscriptionBody(request) {
+  const limit = 128 * 1024;
+  if (!request.body) throw new SyntaxError("Missing body");
+  if (Number(request.headers.get("Content-Length")) > limit) {
+    throw new RangeError("Invalid body size");
+  }
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let size = 0, text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      throw new RangeError("Body too large");
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  return JSON.parse(text + decoder.decode());
+}
+
+function supportedPushEndpoint(endpoint) {
+  if (typeof endpoint !== "string" || endpoint.length > 4096) return false;
+  try {
+    const url = new URL(endpoint);
+    if (url.protocol !== "https:" || url.port || url.username || url.password ||
+        url.hash || url.href !== endpoint || url.pathname === "/") return false;
+    return url.hostname === "fcm.googleapis.com" ||
+      url.hostname === "updates.push.services.mozilla.com" ||
+      url.hostname.endsWith(".push.apple.com") ||
+      url.hostname.endsWith(".notify.windows.com");
+  } catch { return false; }
+}
+
+async function validDeviceKey(key) {
+  try {
+    const bytes = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), ch => ch.charCodeAt(0));
+    await crypto.subtle.importKey("raw", bytes, { name: "ECDH", namedCurve: "P-256" }, false, []);
+    return true;
+  } catch { return false; }
+}
+
 function validateSubscription(subscription) {
   const endpoint = subscription?.endpoint;
   const p256dh = subscription?.keys?.p256dh;
   const auth = subscription?.keys?.auth;
-
-  if (!endpoint || !p256dh || !auth || !String(endpoint).startsWith("https://")) {
-    return null;
-  }
-
-  return {
-    endpoint: String(endpoint),
-    p256dh: String(p256dh),
-    auth: String(auth)
-  };
+  if (!supportedPushEndpoint(endpoint) ||
+      typeof p256dh !== "string" || !/^B[A-Za-z0-9_-]{86}$/.test(p256dh) ||
+      typeof auth !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(auth)) return null;
+  return { endpoint, p256dh, auth };
 }
 
 function normalizeRules(raw) {
   const now = Date.now();
   const out = [];
 
-  for (const item of raw || []) {
+  for (const item of Array.isArray(raw) ? raw : []) {
     if (item == null) continue;
 
     if (typeof item !== "object") {
@@ -1532,7 +1571,7 @@ function normalizeRules(raw) {
     if (!rideId) continue;
 
     const expiresAt = item.expiresAt == null ? null : Number(item.expiresAt);
-    if (expiresAt && expiresAt <= now) continue;
+    if (expiresAt != null && (!Number.isFinite(expiresAt) || expiresAt <= now)) continue;
 
     const rawThreshold = item.threshold == null ? null : Number(item.threshold);
     const threshold = Number.isFinite(rawThreshold)
@@ -1858,7 +1897,9 @@ async function themeParksRideIds(env) {
           "User-Agent": `ParkPulse/${VERSION}`,
           ...(env.THEMEPARKS_API_KEY ? { "x-api-key": env.THEMEPARKS_API_KEY } : {})
         },
-        cf: { cacheEverything: true, cacheTtl: 3600 }
+        signal: globalThis.AbortSignal?.timeout(5000),
+        redirect: "manual",
+        cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 3600, "400-599": -1 } }
       }
     );
     if (!response.ok) {
@@ -2059,10 +2100,12 @@ async function runRideWatch(env) {
       }
     }
 
-    if (JSON.stringify(rules) !== JSON.stringify(raw)) {
+    // Match the previous value so a concurrent watch edit always wins.
+    const normalized = JSON.stringify(rules);
+    if (normalized !== row.watch_ids) {
       await env.DB.prepare(
-        "UPDATE subscriptions SET watch_ids=?,updated_at=? WHERE endpoint=?"
-      ).bind(JSON.stringify(rules), Date.now(), row.endpoint).run();
+        "UPDATE subscriptions SET watch_ids=?,updated_at=? WHERE endpoint=? AND watch_ids=?"
+      ).bind(normalized, Date.now(), row.endpoint, row.watch_ids).run();
     }
   }
 
@@ -2204,10 +2247,15 @@ function zoneParts(date, timeZone = "America/New_York") {
 }
 
 function zonedDateToUtc(year, month, day, hour, timeZone = "America/New_York") {
-  let guess = Date.UTC(year, month - 1, day, hour, 0, 0);
-  const parts = zoneParts(new Date(guess), timeZone);
-  const represented = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
-  guess -= represented - guess;
+  // The UTC guess can be on the other side of a DST transition.
+  const target = Date.UTC(year, month - 1, day, hour, 0, 0);
+  let guess = target;
+  for (let pass = 0; pass < 2; pass++) {
+    const p = zoneParts(new Date(guess), timeZone);
+    const delta = target - Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+    if (!delta) break;
+    guess += delta;
+  }
   return guess;
 }
 
@@ -2357,6 +2405,7 @@ async function requestThemeParksHistory(env, ride, from, to) {
   url.searchParams.set("to", to);
 
   const response = await fetch(url.toString(), {
+    redirect: "manual", signal: globalThis.AbortSignal?.timeout(12000),
     headers: {
       Accept: "application/json",
       "User-Agent": `ParkPulse/${VERSION}`,
@@ -2686,6 +2735,25 @@ async function getRideHistory(env, rideKey, range, now = Date.now()) {
       isOpen: row.is_open === 1, waitTime: row.wait_time == null ? null : Number(row.wait_time) })) };
 }
 
+// Search the indexed time ranges near this local minute instead of
+// materializing every 5-minute observation for 30 days. Include the
+// extra hour across a US daylight-saving change, then check local time
+// exactly afterwards (including the repeated hour in November).
+function comparisonWindows(now, todayStart, timeZone) {
+  const day = 86400000;
+  const start = now - 30 * day;
+  const minute = Math.floor(now / 60000) * 60000;
+  const crossesDST = minutesInZone(start, timeZone) !== minutesInZone(now, timeZone);
+  const radius = (crossesDST ? 90 : 30) * 60000;
+  const windows = [];
+  for (let center = minute; center >= start - radius; center -= day) {
+    const from = Math.max(start, center - radius);
+    const until = Math.min(todayStart, center + radius + 60000);
+    if (from < until) windows.push([from, until]);
+  }
+  return windows;
+}
+
 async function getRideInsights(env, rideKey) {
   const catalog = catalogRideByKey(rideKey);
   const now = Date.now();
@@ -2728,11 +2796,14 @@ async function getRideInsights(env, rideKey) {
     // Baseline-ready rides already have the comparison we need. Avoid reading
     // up to 30 days of raw samples on every ride-sheet open.
     if (!baselineReady) {
+      const windows = comparisonWindows(now, todayStart, timeZone);
       historyRows = (await env.DB.prepare(
-        `SELECT wait_time,observed_at FROM ride_history
-         WHERE ride_key=? AND observed_at>=? AND observed_at<? AND is_open=1 AND wait_time IS NOT NULL
-         ORDER BY observed_at ASC`
-      ).bind(rideKey, now - 30 * 24 * 60 * 60 * 1000, todayStart).all()).results || [];
+        `SELECT h.wait_time,h.observed_at FROM json_each(?) AS w
+         CROSS JOIN ride_history AS h
+         WHERE h.ride_key=? AND h.observed_at>=json_extract(w.value,'$[0]')
+           AND h.observed_at<json_extract(w.value,'$[1]')
+           AND h.is_open=1 AND h.wait_time IS NOT NULL`
+      ).bind(JSON.stringify(windows), rideKey).all()).results || [];
     }
   } catch {
     return {
@@ -2769,7 +2840,9 @@ async function getRideInsights(env, rideKey) {
         }
       : null;
 
-  const currentWait = latest?.wait_time == null ? null : Number(latest.wait_time);
+  const currentWait = latest?.is_open === 1 && latest.wait_time != null &&
+    isFreshSourceRide({ lastUpdated: latest.source_updated_at }, now)
+    ? Number(latest.wait_time) : null;
   const todayLow = todayValues.length >= 2 ? Math.min(...todayValues) : null;
   const todayHigh = todayValues.length >= 2 ? Math.max(...todayValues) : null;
 
@@ -2808,7 +2881,7 @@ async function getRideInsights(env, rideKey) {
     samples: {
       today: todayValues.length,
       comparable: comparable.length,
-      history: historyRows.length,
+      history: historyRows.length, // candidate samples in the local-time windows
       baselineDays: baselineReady ? Number(baseline.sample_days || 0) : 0,
       baselineMinutes: baselineReady ? Number(baseline.sample_minutes || 0) : 0
     },
@@ -2837,7 +2910,7 @@ async function writeCurrentRideSnapshot(env, rides, notificationCheckpoint = fal
     sourceUpdatedAt: ride.lastUpdated || null
   }));
 
-  const historyRows = (rides || [])
+  const historyRows = (notificationCheckpoint ? [] : rides || [])
     .filter((ride) => !ride.sourceStale && !ride.sourceMissing)
     .map((ride) => ({
       id: String(ride.id),
@@ -2967,6 +3040,7 @@ async function getNotificationHealth(env) {
     const healthyWindowMs = 15 * 60 * 1000;
     const status = !latestMs
       ? "waiting"
+      : !Number(payload.checkpointRides) ? "unavailable"
       : ageMs <= healthyWindowMs
         ? "running"
         : "stale";
@@ -2974,6 +3048,7 @@ async function getNotificationHealth(env) {
     return {
       ready: status === "running",
       status,
+      ...(status === "unavailable" ? { reason: "no-fresh-rides" } : {}),
       lastCheck: latestMs ? new Date(latestMs).toISOString() : null,
       checkpointRides: Number(payload?.checkpointRides || 0),
       cadenceMinutes: Number(payload?.cadenceMinutes || 5),
@@ -3069,6 +3144,10 @@ async function sendPush(row, data, env) {
     throw error;
   }
 
+  // Also protect scheduled sends for rows saved by older Workers.
+  if (!supportedPushEndpoint(row.endpoint)) {
+    throw Object.assign(new Error("Unsupported push service"), { code: "UNSUPPORTED_PUSH_SERVICE" });
+  }
   const subscription = {
     endpoint: row.endpoint,
     keys: {
@@ -3084,7 +3163,9 @@ async function sendPush(row, data, env) {
   };
 
   try {
-    await sendNotification(
+    // The pinned Workers runtime supports manual redirects. Reject every
+    // non-2xx status below without following a different location.
+    const details = await generateRequestDetails(
       subscription,
       JSON.stringify(data),
       {
@@ -3093,6 +3174,14 @@ async function sendPush(row, data, env) {
         urgency: "high"
       }
     );
+    const response = await fetch(details.endpoint, {
+      method: details.method, headers: details.headers, body: details.body,
+      redirect: "manual", signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) {
+      throw Object.assign(new Error("Push rejected"), { statusCode: response.status, body: await response.text().catch(() => "") });
+    }
+    await response.body?.cancel().catch(() => {});
     return true;
   } catch (cause) {
     const status = Number(cause?.statusCode || cause?.status || 0);

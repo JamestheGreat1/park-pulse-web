@@ -249,3 +249,22 @@ test('D1 write failure does not acknowledge an unpersisted transition', async ()
   await assert.rejects(enqueueRideAlerts(broken, [makeAlert()], NOW), /D1 write failed/);
   assert.equal(queued(env).length, 0);
 });
+
+test('a late provider result cannot delete or postpone a replacement threshold', async () => {
+  for (const fail of [false, true]) {
+    const env = await setup();
+    await enqueueRideAlerts(env, [makeAlert()], NOW);
+    await processPendingRideAlerts(env, config(env, {
+      send: async () => {
+        await enqueueRideAlerts(env, [makeAlert({ threshold: 15 })], NOW + 1000);
+        if (fail) throw new Error('delayed failure');
+        return true;
+      }
+    }));
+    const rows = queued(env);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].threshold, 15);
+    assert.equal(rows[0].attempts, 0);
+    assert.equal(rows[0].next_attempt_at, NOW + 1000);
+  }
+});

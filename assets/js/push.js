@@ -1,4 +1,4 @@
-import { workerBase } from "./api.js?v=2.1.5";
+import { workerBase } from "./api.js?v=2.1.6";
 
 function base64ToBytes(value) {
   const padded = value.padEnd(value.length + (4 - value.length % 4) % 4, "=").replace(/-/g, "+").replace(/_/g, "/");
@@ -43,24 +43,24 @@ function subscriptionVapidKey(subscription) {
 }
 export function pushSupported(){return Boolean(workerBase&&"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window);}
 export async function registration(){if(!("serviceWorker" in navigator))return null;return bounded(navigator.serviceWorker.ready);}
-export async function currentSubscription(){
+export async function currentSubscription({ checkKey = true } = {}){
   if(!pushSupported()) return null;
   const reg=await registration();
   if(!reg||Notification.permission!=="granted") return null;
 
-  let sub=await reg.pushManager.getSubscription();
+  let sub=await bounded(reg.pushManager.getSubscription());
   if(!sub) return null;
 
-  {
+  if(checkKey){
     const currentKey=await vapidPublicKey();
     const subscribedKey=subscriptionVapidKey(sub);
     if(subscribedKey&&subscribedKey!==currentKey){
-      await sub.unsubscribe();
+      await bounded(sub.unsubscribe());
       sub=null;
-      sub=await reg.pushManager.subscribe({
+      sub=await bounded(reg.pushManager.subscribe({
         userVisibleOnly:true,
         applicationServerKey:base64ToBytes(currentKey)
-      });
+      }));
     }
   }
 
@@ -74,38 +74,42 @@ export async function enablePush(){
 
   const reg=await registration();
   const currentKey=await vapidPublicKey();
-  let sub=await reg.pushManager.getSubscription();
+  let sub=await bounded(reg.pushManager.getSubscription());
 
   if(sub){
     const subscribedKey=subscriptionVapidKey(sub);
     if(subscribedKey && subscribedKey!==currentKey){
-      await sub.unsubscribe();
+      await bounded(sub.unsubscribe());
       sub=null;
     }
   }
 
   if(!sub){
-    sub=await reg.pushManager.subscribe({
+    sub=await bounded(reg.pushManager.subscribe({
       userVisibleOnly:true,
       applicationServerKey:base64ToBytes(currentKey)
-    });
+    }));
   }
 
   return sub;
 }
-export async function syncRules(rules){
+export async function syncRules(rules, subscription = null){
   if(!workerBase||!("serviceWorker" in navigator))return{synced:false,reason:"backend"};
-  const sub=await currentSubscription();if(!sub)return{synced:false,reason:"subscription"};
+  const sub=subscription || await currentSubscription();if(!sub)return{synced:false,reason:"subscription"};
   const payload={subscription:sub.toJSON(),watchIds:rules.map((r)=>r.rideId),rules};
   const response=await request(`${workerBase}/subscriptions`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
   if(!response.ok)throw new Error("Couldn't sync ride alerts.");
-  return{synced:true,...(await response.json())};
+  const result = await response.json();
+  if (result.ok !== true || result.watched !== rules.length) throw new Error("Watch list not fully synced.");
+  return { synced: true, endpoint: sub.endpoint };
 }
 export async function disablePush(){
   const reg=await registration();
-  const sub=await reg?.pushManager?.getSubscription();if(!sub)return;
-  if(workerBase)await request(`${workerBase}/subscriptions`,{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({endpoint:sub.endpoint})}).catch(()=>{});
-  await sub.unsubscribe();
+  const sub=await bounded(reg?.pushManager?.getSubscription());if(!sub)return;
+  if(workerBase)await request(`${workerBase}/subscriptions`,{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({endpoint:sub.endpoint, subscription:sub.toJSON()})}).catch(()=>{});
+  if (!await bounded(sub.unsubscribe()) && await bounded(reg.pushManager.getSubscription())) {
+    throw new Error("Notification subscription still active.");
+  }
 }
 
 

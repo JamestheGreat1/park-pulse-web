@@ -1,6 +1,6 @@
-const CACHE_NAME = "parkpulse-2.1.5";
-const VERSION = "2.1.5";
-const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./version.json",
+const CACHE_NAME = "parkpulse-2.1.6";
+const VERSION = "2.1.6";
+const SHELL = ["./", "./index.html", `./manifest.webmanifest?v=${VERSION}`, "./version.json",
   ...["app", "api", "data", "catalog", "store", "push", "config", "seasonal"].map(name => `./assets/js/${name}.js?v=${VERSION}`),
   `./assets/css/app.css?v=${VERSION}`,
   ...["icon-192", "icon-512", "apple-touch-icon"].map(name => `./assets/icons/${name}.png?v=${VERSION}`)
@@ -12,7 +12,7 @@ self.addEventListener("message", event => {
   if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
 });
 self.addEventListener("activate", event => event.waitUntil(
-  caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("parkpulse-") && key !== CACHE_NAME).map(key => caches.delete(key))))
+  caches.keys().then(keys => Promise.all(keys.filter(key => /^parkpulse-\d+\.\d+\.\d+(?:-preview\.\d+)?$/.test(key) && key !== CACHE_NAME).map(key => caches.delete(key))))
     .then(() => self.clients.claim())
 ));
 self.addEventListener("fetch", event => {
@@ -45,14 +45,26 @@ self.addEventListener("fetch", event => {
     const cached = await cache.match(event.request);
     if (cached) return cached;
     const response = await fetch(event.request);
-    if (response.ok && response.type !== "opaque") await cache.put(event.request, response.clone());
+    // Only the versioned shell belongs in this cache. Never let an
+    // optional cache write turn a successful network response into an error.
+    if (response.ok && response.type !== "opaque" &&
+        SHELL.some(path => new URL(path, self.registration.scope).href === url.href)) {
+      await cache.put(event.request, response.clone()).catch(() => {});
+    }
     return response;
   })());
 });
-self.addEventListener("push", e => { let p={}; try { p=e.data?.json()||{}; } catch { p={body:e.data?.text()||"Ride update"}; } e.waitUntil(self.registration.showNotification(p.title||"ParkPulse", { body:p.body||"One of your watches changed.", icon:"./assets/icons/icon-192.png?v=2.1.5", tag:p.tag||"parkpulse", renotify:Boolean(p.renotify), data:{url:p.url||"./"} })); });
+self.addEventListener("push", e => { let p={}; try { p=e.data?.json()||{}; } catch { p={body:e.data?.text()||"Ride update"}; } e.waitUntil(self.registration.showNotification(p.title||"ParkPulse", { body:p.body||"One of your watches changed.", icon:"./assets/icons/icon-192.png?v=2.1.6", tag:p.tag||"parkpulse", renotify:Boolean(p.renotify), data:{url:p.url||"./"} })); });
 self.addEventListener("notificationclick", event => {
   event.notification.close();
-  const target = new URL(event.notification.data?.url || "./", self.location.href).href;
+  const scope = new URL(self.registration.scope);
+  let target = scope.href;
+  try {
+    const link = new URL(event.notification.data?.url || "./", scope);
+    if (link.origin === scope.origin && link.pathname === scope.pathname && !link.username && !link.password) {
+      target = link.href;
+    }
+  } catch { /* Fall back to the app for an invalid notification link. */ }
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const client = windows.find(window => window.url.startsWith(self.registration.scope));

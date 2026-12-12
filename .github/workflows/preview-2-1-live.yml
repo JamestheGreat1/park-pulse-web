@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v4
       - name: Wait for GitHub Pages and verify isolated preview files
         shell: bash
         run: |
@@ -43,8 +44,8 @@ jobs:
               && grep -q 'dashboardConditionMarkup' /tmp/preview-app.js \
               && grep -q 'dashboard-stat-trend' /tmp/preview-app.js \
               && curl -fsSL --max-time 12 "${BASE}/version.json?verify=${GITHUB_RUN_ID}" -o /tmp/production-version.json \
-              && grep -q '"version": "2.0.0"' /tmp/production-version.json; then
-              echo "PASS: public 2.1 preview loads, preview writes are disabled, and stable root is still 2.0.0"
+              && cmp -s version.json /tmp/production-version.json; then
+              echo "PASS: public 2.1 preview loads, preview writes are disabled, and stable root matches the release manifest"
               exit 0
             fi
             sleep 10

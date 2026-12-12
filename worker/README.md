@@ -1,15 +1,25 @@
 # ParkPulse Worker
 
-The Worker is the always-on part of ParkPulse. It proxies Queue-Times for the PWA, stores Web Push subscriptions in D1, and polls the four Walt Disney World parks every five minutes.
+The Worker is the always-on part of ParkPulse. It checks all six Disney parks every five minutes using ThemeParks.wiki and Queue-Times, stores subscriptions in D1 and sends Web Push alerts.
 
 Each device stores alert rules in the existing `subscriptions.watch_ids` JSON field, so the v1 rebuild does **not** require a destructive D1 migration. Rules may watch for a ride reopening, a posted wait crossing below a target, or both, with an optional expiration time.
 
-## Deploy
+## Worker 2.0.5
 
-From `worker/`:
+[Audit, compatibility and rollout notes](../docs/parkpulse-2.1.6-audit.md) cover the subscription API and the 2.1.6 client. Routine updates retain the existing database, Worker secrets and VAPID identity. Run the local bundle check from `worker/` before release.
 
 ```bash
-npm install
+npm ci
+npx wrangler deploy --dry-run --outdir ./dry-run
+node scripts/runtime-smoke.mjs
+```
+
+## Fresh deployment
+
+Only a new database needs the full schema initialization below. Configure the three required Worker secrets and the matching public VAPID key first. Run from `worker/` after release approval.
+
+```bash
+npm ci
 npx wrangler d1 execute parkpulse --remote --file=./schema.sql
 npm run deploy
 ```
@@ -77,7 +87,7 @@ The Worker creates `worker_state` automatically on scheduled/manual refresh, and
 
 ParkPulse now treats fresh attraction-level `OPERATING` records as live even when the park's regular operating window has ended before a same-day ticketed event. The Worker recognizes the transition window and the active ticketed event from ThemeParks.wiki schedule data, keeps the attraction waits/statuses live, and withholds normal-day baselines/crowd comparisons during those special-event periods.
 
-No D1 migration is required. Pull the latest repo and deploy from `worker/` with `npm ci && npx wrangler deploy`. After deployment, `/health` should report Worker `1.7.4`.
+No D1 migration is required. Pull the latest repo and deploy from `worker/` with `npm ci && npx wrangler deploy`. After deployment, check `/health` against `package.json`.
 
 ### Durable ride-alert retries (Worker 1.7.5)
 
@@ -93,13 +103,13 @@ npm ci
 npx wrangler deploy
 ```
 
-Confirm the deployed Worker is `1.7.5`. The `/health` JSON includes `notificationEngine.delivery` with the previous run's `queued`, `delivered`, `retried`, `failed`, `discarded`, and `pending` counts. `pending` is a snapshot from that run, not a continuously updated queue length. A successful `/subscriptions/test` is useful for checking a device but does not exercise the transition queue.
+Confirm the deployed Worker version matches `package.json`. The `/health` JSON includes `notificationEngine.delivery` with the previous run's `queued`, `delivered`, `retried`, `failed`, `discarded`, and `pending` counts. `pending` is a snapshot from that run, not a continuously updated queue length. A successful `/subscriptions/test` is useful for checking a device but does not exercise the transition queue.
 
 For troubleshooting, inspect `npx wrangler tail --format pretty` after the next scheduled alert run. Keep the existing five-minute and hourly cron triggers enabled.
 
 ## ParkPulse 2.0 staging (development branch only)
 
-**Do not run the production `npm run deploy` or plain `npx wrangler deploy` while working on the DLR staging build.** Phase 5 generates an entirely separate Worker source/configuration under `.parkpulse-staging/` at the repository root. The committed `assets/js/catalog.js` keeps Disneyland disabled; **only a generated copy is enabled**. The staging Worker is named `parkpulse-api-staging` and must use a different D1 database called `parkpulse-staging`.
+**Do not run the production `npm run deploy` or plain `npx wrangler deploy` while working on the DLR staging build.** Phase 5 generates an entirely separate Worker source/configuration under `.parkpulse-staging/` at the repository root. The committed catalog enables both resorts. Staging uses an isolated copy. The staging Worker is named `parkpulse-api-staging` and must use a different D1 database called `parkpulse-staging`.
 
 From the repo root, while on `feature/multi-resort-dlr`, authenticate Wrangler as needed:
 

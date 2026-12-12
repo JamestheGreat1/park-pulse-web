@@ -50,6 +50,10 @@ const { chromium } = require(require.resolve('playwright', { paths: [process.env
     await page.locator('.dashboard-event-summary').getByText('Test Party').waitFor();
     assert.match(await page.locator('.dashboard-event-countdown').innerText(), /Starts in/);
     assert.equal(await page.locator('.dashboard-stat.stat-operating.stat-paused .dashboard-stat-value').innerText(), '—');
+    assert.equal(await page.locator('.dashboard-regular-hours').count(), 0);
+    await page.locator('#nav-settings').click();
+    await page.locator('#dashboardHoursToggle').check();
+    await page.locator('#nav-explore').click();
     assert.match(await page.locator('.dashboard-regular-hours').innerText(), /Regular hours/);
     transitionRideOpen = true;
     await page.getByRole('button', { name: 'Refresh live ride data' }).click();
@@ -175,6 +179,7 @@ const { chromium } = require(require.resolve('playwright', { paths: [process.env
     }
     assert(cached.some(url => url.endsWith(`/assets/css/app.css?v=${version}`)),
       'Missing cached stylesheet');
+    assert(cached.some(url => url.endsWith(`/manifest.webmanifest?v=${version}`)), 'Missing exact manifest request');
     assert(cached.some(url => url.endsWith('/version.json')), 'Missing cached version manifest');
     await context.setOffline(true);
     await page.reload({ waitUntil: 'domcontentloaded' });

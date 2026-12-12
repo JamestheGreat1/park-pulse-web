@@ -17,8 +17,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Install locked Worker runtime dependencies
+        working-directory: worker
+        run: npm ci --omit=dev --ignore-scripts
       - name: Run Worker and UI regression tests
-        run: node --test tests/epcot-overlay-freshness.test.mjs tests/live-ride-names.test.mjs tests/jingle-cruise.test.mjs tests/regressions.test.mjs tests/dashboard-release-audit.test.mjs tests/alert-queue.test.mjs tests/staging.test.mjs tests/release-candidate.test.mjs
+        run: node --test tests/*.test.mjs
 
   browser:
     name: PWA browser and offline smoke test
@@ -44,6 +47,8 @@ jobs:
           exit 1
       - name: Run browser smoke test
         run: node tests/browser-smoke.cjs
+      - name: Check watch sync, outage recovery and responsive layouts
+        run: node tests/device-smoke.cjs
       - name: Generate isolated staging frontend preview
         run: node worker/scripts/build-staging.mjs --database-id 11111111-1111-4111-8111-111111111111 --enable-history-cron --preview-url https://parkpulse-api-staging.jamesp5297.workers.dev
       - name: Start staging frontend fixture
@@ -80,13 +85,13 @@ jobs:
       - name: Exercise real installed-PWA update button and cache migration
         run: node tests/pwa-upgrade-2-to-2_1.cjs
   pwa-patch-upgrade:
-    name: Installed PWA 2.1.0 -> 2.1.1 update compatibility
-    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'feature/2.1.1-')
+    name: Installed PWA patch update compatibility
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - name: Check out installed 2.1.0 version at the PR base
+      - name: Check out installed app at the PR base
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -99,7 +104,12 @@ jobs:
           npm install --no-save --package-lock=false playwright@1.56.1
           npx playwright install --with-deps chromium
       - name: Verify installed app update, offline cache rollover, and preserved watches
-        run: node tests/pwa-upgrade-2_1-to-2_1_1.cjs
+        run: |
+          if node -e 'process.exit(require("./version.json").version === require("./.stable-v2/version.json").version ? 0 : 1)'; then
+            echo "No PWA version change"
+          else
+            node tests/pwa-upgrade-2_1-to-2_1_1.cjs
+          fi
   worker-bundle:
     name: Worker bundling smoke test (no deployment)
     runs-on: ubuntu-latest
@@ -110,10 +120,13 @@ jobs:
           node-version: '24'
       - name: Install Worker dependencies
         working-directory: worker
-        run: npm install --no-save --package-lock=false
+        run: npm ci
       - name: Dry-run Cloudflare Worker bundling
         working-directory: worker
         run: npx wrangler deploy --dry-run --outdir ./dry-run
+      - name: Exercise the bundled Worker with local D1 and a simulated provider
+        working-directory: worker
+        run: node scripts/runtime-smoke.mjs
       - name: Generate isolated staging Worker build (fake test UUID; no Cloudflare access)
         run: node worker/scripts/build-staging.mjs --database-id 11111111-1111-4111-8111-111111111111 --enable-history-cron --preview-url https://parkpulse-api-staging.jamesp5297.workers.dev
       - name: Check staged historical backfill identity (no token or network)
@@ -125,7 +138,7 @@ jobs:
           node worker/scripts/build-staging.mjs --database-id 11111111-1111-4111-8111-111111111111 --enable-history-cron --preview-url https://parkpulse-api-staging.jamesp5297.workers.dev
       - name: Install staging Worker dependencies
         working-directory: .parkpulse-staging/worker
-        run: npm install --no-save --package-lock=false
+        run: npm ci
       - name: Dry-run the generated staging Worker bundle
         working-directory: .parkpulse-staging/worker
         run: npx wrangler deploy --config ./wrangler.toml --dry-run --outdir ./dry-run

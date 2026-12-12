@@ -1,6 +1,8 @@
 // Read-only production release gate. Never uses credentials or mutates D1.
 // Runs from GitHub Actions so the public Worker can be checked after deployment
 // and BEFORE merging the public 2.0 PWA to main.
+import { readFileSync } from "node:fs";
+const expectedVersion = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 const origin = "https://parkpulse-api.jamesp5297.workers.dev";
 const parks = new Map([[5,11],[6,21],[7,9],[8,6],[16,35],[17,19]]);
 const fetchJson = async (path) => {
@@ -20,10 +22,10 @@ console.log("Production Worker:", JSON.stringify({
   checkpointRides: health.notificationEngine?.checkpointRides,
   delivery: health.notificationEngine?.delivery
 }));
-if (health.version !== "2.0.0" || health.ok !== true || health.staging !== false ||
+if (health.version !== expectedVersion || health.ok !== true || health.staging !== false ||
     health.vapidConfigured !== true || health.themeParksApiKeyConfigured !== true ||
     health.notificationEngine?.ready !== true || health.notificationEngine?.status !== "running") {
-  throw new Error("Production Worker health is not yet ready for public 2.0");
+  throw new Error("Production Worker health is not ready for the current release");
 }
 if (Number(health.notificationEngine?.delivery?.pending || 0) > 0 ||
     Number(health.notificationEngine?.delivery?.failed || 0) > 0) {
@@ -50,14 +52,14 @@ for (let attempt = 0; Number(health.notificationEngine?.checkpointRides) !== 101
     "/101 (" + (attempt + 1) + "/12)");
   await new Promise(resolve => setTimeout(resolve, 20000));
   health = await fetchJson("/health");
-  if (health.version !== "2.0.0" || health.staging !== false ||
+  if (health.version !== expectedVersion || health.staging !== false ||
       health.notificationEngine?.status !== "running") {
     throw new Error("Production Worker became unhealthy during checkpoint verification");
   }
 }
 if (Number(health.notificationEngine.checkpointRides) !== 101) {
-  throw new Error("Expected 101 ride checkpoints after first production 2.0 cron tick; currently " +
+  throw new Error("Expected 101 ride checkpoints after production cron tick; currently " +
     health.notificationEngine.checkpointRides);
 }
 
-console.log("PASS: 2.0 production Worker, 101 alert checkpoints, six live park APIs.");
+console.log("PASS: current production Worker, 101 alert checkpoints, six live park APIs.");

@@ -1,4 +1,4 @@
-import { PARKS, RESORTS, parksForResort, resortForPark } from "./catalog.js?v=2.1.5";
+import { PARKS, RESORTS, parksForResort, resortForPark } from "./catalog.js?v=2.1.6";
 
 const KEY = "parkpulse.rideWatcher.v1";
 
@@ -38,8 +38,8 @@ function cleanRule(rule) {
     canonicalName: String(rule.canonicalName || rule.rideName || "Attraction"),
     land: String(rule.land || ""),
     reopen: rule.reopen !== false,
-    threshold: rule.threshold == null || rule.threshold === "" ? null : Math.max(5, Math.min(300, Number(rule.threshold))),
-    expiresAt: rule.expiresAt == null ? null : Number(rule.expiresAt),
+    threshold: rule.threshold == null || rule.threshold === "" || !Number.isFinite(Number(rule.threshold)) ? null : Math.max(5, Math.min(300, Number(rule.threshold))),
+    expiresAt: rule.expiresAt == null ? null : Number(rule.expiresAt) || -1,
     createdAt: Number(rule.createdAt || Date.now())
   };
 }
@@ -47,9 +47,22 @@ function cleanRule(rule) {
 export class Store extends EventTarget {
   constructor() {
     super();
-    const saved = parse(localStorage.getItem(KEY), {});
+    this.storageAvailable = true;
+    let saved = {};
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw != null) saved = parse(raw, null);
+      if (!saved || typeof saved !== "object" || Array.isArray(saved) ||
+          ("rules" in saved && !Array.isArray(saved.rules))) throw new Error("Invalid saved preferences");
+    } catch {
+      // Never replace a device's remote watches with defaults after a read failure.
+      saved = {};
+      this.storageAvailable = false;
+    }
     this.state = { ...defaults, ...saved };
     delete this.state.mustDo;
+    if (typeof this.state.query !== "string") this.state.query = "";
+    if (!["system", "dark", "light"].includes(this.state.theme)) this.state.theme = "system";
     // Dashboard options are presentation-only. Preserve existing watch IDs and settings.
     const savedDashboard = saved.dashboard && typeof saved.dashboard === "object" && !Array.isArray(saved.dashboard)
       ? saved.dashboard : {};
@@ -89,10 +102,31 @@ export class Store extends EventTarget {
     this.pruneExpired(false);
   }
   get snapshot() { return structuredClone(this.state); }
+  persist() {
+    if (!this.storageAvailable) return;
+    try { localStorage.setItem(KEY, JSON.stringify(this.state)); }
+    catch {
+      // Prioritize preferences and watches over the replaceable offline snapshot.
+      try {
+        localStorage.removeItem("parkpulse.lastGoodRides.v1");
+        localStorage.setItem(KEY, JSON.stringify(this.state));
+      } catch { this.storageAvailable = false; }
+    }
+  }
+  receiveWatches(event) {
+    if (event.key !== KEY || !event.newValue) return;
+    const saved = parse(event.newValue, null);
+    if (!Array.isArray(saved?.rules)) return;
+    const rules = saved.rules.map(cleanRule).filter(Boolean);
+    if (JSON.stringify(this.state.rules) === JSON.stringify(rules)) return;
+    this.state.rules = rules;
+    this.pruneExpired(false);
+    this.dispatchEvent(new CustomEvent("change", { detail: { reason: "remote-watches" } }));
+  }
   update(mutator, reason = "state") {
     mutator(this.state);
     this.pruneExpired(false);
-    localStorage.setItem(KEY, JSON.stringify(this.state));
+    this.persist();
     this.dispatchEvent(new CustomEvent("change", { detail: { reason } }));
   }
   selectResort(resortId) {
@@ -128,7 +162,7 @@ export class Store extends EventTarget {
     const now = Date.now();
     this.state.rules = this.state.rules.filter((rule) => !rule.expiresAt || rule.expiresAt > now);
     if (before !== this.state.rules.length) {
-      localStorage.setItem(KEY, JSON.stringify(this.state));
+      this.persist();
       if (emit) this.dispatchEvent(new CustomEvent("change", { detail: { reason: "expired" } }));
     }
   }

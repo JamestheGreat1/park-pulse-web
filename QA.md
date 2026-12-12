@@ -1,26 +1,31 @@
 # ParkPulse release QA
 
 The release version is defined in `version.json`. **Do not hard-code release versions in tests.**
-This checklist covers the ParkPulse 1.9.5 feature set and should be revisited when features change.
+The Worker version lives in `worker/package.json`. The latest [audit](docs/parkpulse-2.1.6-audit.md) lists the measured improvements and real-device checks still needed.
 
-## Automated checks (required before a release)
+## Automated checks
 
-GitHub Actions runs both checks on every push to `main` and on pull requests:
-- **Regression:** `node --test tests/regressions.test.mjs` — Worker notification/state logic and source-level frontend regressions.
-- **Browser smoke:** `node tests/browser-smoke.cjs` — Chromium, mocked ride data, startup with an unresponsive health endpoint, navigation, watch expiration, offline shell and cached assets.
-
-To run locally from the repository root:
+Use Node 24 and run these commands from the repository root.
 
 ```bash
-node --test tests/regressions.test.mjs
+npm ci --prefix worker
+node --test tests/*.test.mjs
+(cd worker && npx wrangler deploy --dry-run --outdir ./dry-run && node scripts/runtime-smoke.mjs)
 npm install --no-save --package-lock=false playwright@1.56.1
 npx playwright install chromium
-python3 -m http.server 8765
+python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-In a second terminal run `node tests/browser-smoke.cjs`. The browser smoke test reads the current version from `version.json`, verifies the matching service-worker cache and its core assets, and does not send real notifications.
+With the server running, run the browser tests in another terminal.
 
-These checks are **not** a substitute for device testing or production Worker monitoring. If a workflow fails, investigate and fix the test or product before shipping. GitHub branch protection can optionally require both checks before merging PRs.
+```bash
+node tests/browser-smoke.cjs
+node tests/device-smoke.cjs
+node preview-2-1/preview-smoke.cjs
+node rc-2-1/rc-smoke.cjs
+```
+
+The CI workflow also builds a separate staging site and runs `tests/staging-preview-smoke.cjs` on port 8768. Pull requests with a changed app version use the base commit under `.stable-v2/` to verify the installed update, cache rollover, saved watch state and ride links. The Worker runtime test uses a local database and intercepted provider requests.
 
 ## Manual release checks on real devices
 
@@ -29,12 +34,12 @@ These checks are **not** a substitute for device testing or production Worker mo
 - Upgrade an existing installed version; confirm the new shell appears, then test airplane-mode relaunch with last-known rides. Interrupt an update and ensure the previous shell remains usable.
 - With slow/unavailable diagnostics, confirm navigation, onboarding, and the rest of the interface remain usable.
 - Dismiss “Got it,” reload, and confirm it stays dismissed. Check Explore, Watching, Settings and in-view navigation.
-- Switch all four parks. Check search, Open only, Favorites, Best Now / Lowest wait / A–Z sorts, Next Up, and crowd-pressure labels.
+- Switch all six parks across both resorts. Check search, Open only, Favorites, Best Now / Lowest wait / A–Z sorts, Worth a Look, and crowd-pressure labels.
 - Check narrow mobile and scaled desktop layouts, sheet scrolling/dismiss gestures, keyboards and focus/Escape behavior, safe areas, and reduced-motion support.
 
 ### Time, event handoff, and visual preferences
-- With **Use my local time** on (default), verify park hours, event times and history timestamps show device-local time and an intelligible timezone label. Turn it off and verify Orlando time. Park open/closed logic must remain based on Orlando time.
-- Check OPEN, CLOSED, EVENT TRANSITION and SPECIAL EVENT status pills plus selector dots; a truly closed park must show a closed-state Next Up card.
+- With **Use my local time** on (default), verify park hours, event times and history timestamps show device-local time and an intelligible timezone label. Turn it off and verify the selected park’s time zone. Operating status always follows the park clock.
+- Check OPEN, CLOSED, EVENT TRANSITION and SPECIAL EVENT status pills plus selector dots; a closed park should show the closed summary in the overview.
 - During an event handoff, confirm attraction-level `OPERATING` waits remain visible even if the parent park reports `CLOSED`; suppress **normal-day** baselines and crowd comparisons during handoff/party.
 - Check Light/Dark/System, eight accent colors, Frosted/Liquid glass, high-contrast labels and reduced motion. Check seasonal effects on desktop and mobile.
 - Open a shared ride URL on desktop, mobile browser and installed PWA; confirm the exact ride opens and install handoff only appears in mobile browser mode.

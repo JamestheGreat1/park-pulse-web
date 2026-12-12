@@ -1,4 +1,4 @@
-// Integration: old installed 2.0 PWA receives new 2.1 assets on the same origin.
+// Upgrade the previously installed PWA on the same origin, using the PR base.
 // Two repository snapshots are required: .stable-v2/ and current candidate root.
 const assert=require('node:assert/strict');
 const {createServer}=require('node:http');
@@ -11,14 +11,16 @@ const {chromium}=require(require.resolve('playwright',{paths:[process.env.CODEX_
     assert(fs.existsSync(path.join(v2,file)),'Missing v2 snapshot: '+file);
     assert(fs.existsSync(path.join(v21,file)),'Missing RC: '+file);
   }
-  assert.equal(JSON.parse(fs.readFileSync(path.join(v2,'version.json'))).version,'2.1.0');
+  const oldVersion=JSON.parse(fs.readFileSync(path.join(v2,'version.json'))).version;
   const candidateVersion=JSON.parse(fs.readFileSync(path.join(v21,'version.json'))).version;
-  assert.equal(candidateVersion,'2.1.1');
-  // An updated installed PWA must keep exactly the same push handler and scope.
-  const v2Push=fs.readFileSync(path.join(v2,'assets/js/push.js'),'utf8');
-  const v21Push=fs.readFileSync(path.join(v21,'assets/js/push.js'),'utf8');
-  assert.equal(v2Push.replaceAll('2.1.0',candidateVersion),v21Push,
-    'Push subscription code changed unexpectedly during frontend-only update');
+  assert.notEqual(oldVersion,candidateVersion,'A shell update must bump the cache version');
+  const oldCache='parkpulse-'+oldVersion;
+  // Preserve the extra source equality check for the original UI-only patch.
+  if(oldVersion==='2.1.0' && candidateVersion==='2.1.1'){
+    const oldPush=fs.readFileSync(path.join(v2,'assets/js/push.js'),'utf8');
+    assert.equal(oldPush.replaceAll(oldVersion,candidateVersion),
+      fs.readFileSync(path.join(v21,'assets/js/push.js'),'utf8'));
+  }
   const beforeManifest=JSON.parse(fs.readFileSync(path.join(v2,'manifest.webmanifest')));
   const afterManifest=JSON.parse(fs.readFileSync(path.join(v21,'manifest.webmanifest')));
   for(const key of ['id','scope','start_url','display'])
@@ -80,7 +82,7 @@ const {chromium}=require(require.resolve('playwright',{paths:[process.env.CODEX_
     await page.locator('.dashboard-overview').waitFor({state:'visible',timeout:20000});
     await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller),null,{timeout:20000});
     assert.equal(await page.locator('.dashboard-overview').count(),1);
-    assert.match(await page.locator('script[type="module"]').getAttribute('src'),/2\.1\.0/);
+    assert((await page.locator('script[type="module"]').getAttribute('src')).endsWith('?v='+oldVersion));
     const before=await page.evaluate(async()=>{
       const r=await navigator.serviceWorker.getRegistration();
       return {scope:r?.scope,active:r?.active?.scriptURL,
@@ -89,12 +91,12 @@ const {chromium}=require(require.resolve('playwright',{paths:[process.env.CODEX_
     });
     assert.equal(before.scope,BASE);
     assert.equal(before.controller,before.active);
-    assert(before.caches.includes('parkpulse-2.1.0'),'2.1.0 offline cache missing');
+    assert(before.caches.includes(oldCache),'Old offline cache missing');
     assert.deepEqual(JSON.parse(before.saved).favorites,saved.favorites);
     mode='rc';
     await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
     await page.locator('[data-banner-action="update-app"]').waitFor({state:'visible',timeout:25000});
-    assert.match(await page.locator('script[type="module"]').getAttribute('src'),/2\.1\.0/,'Previous 2.1.0 app should remain until Update is tapped');
+    assert((await page.locator('script[type="module"]').getAttribute('src')).endsWith('?v='+oldVersion),'Previous app should remain until Update is tapped');
     const waiting=await page.evaluate(async()=>{
       const r=await navigator.serviceWorker.getRegistration();
       return {scope:r?.scope,waiting:r?.waiting?.state};
@@ -117,7 +119,7 @@ const {chromium}=require(require.resolve('playwright',{paths:[process.env.CODEX_
     assert.equal(after.active,before.active,'Reinstalled worker rather than upgrading existing one');
     assert.equal(after.controller,before.controller,'Controller URL changed');
     assert(after.caches.includes('parkpulse-'+candidateVersion),'2.1 cache missing');
-    assert(!after.caches.includes('parkpulse-2.1.0'),'Stale old cache not deleted');
+    assert(!after.caches.includes(oldCache),'Stale old cache not deleted');
     assert.equal(after.state.selectedParkId,6);
     assert.equal(after.state.selectedResortId,'wdw');
     assert.equal(after.state.theme,'dark');
@@ -140,7 +142,7 @@ const {chromium}=require(require.resolve('playwright',{paths:[process.env.CODEX_
     assert(backendRequests.every(r=>['GET','OPTIONS'].includes(r.method)),
       'Update unexpectedly wrote push subscription data');
     assert.deepEqual(errors,[],'JS errors during upgrade');
-    console.log('PASS: installed 2.1.0 -> 2.1.1 update prompt, same scope, preserved watch keys, offline cache and ride links');
+    console.log('PASS: installed '+oldVersion+' -> '+candidateVersion+' update prompt, same scope, preserved watch keys, offline cache and ride links');
     await context.close();
   } finally {
     if(browser)await browser.close();

@@ -1,3 +1,11 @@
+## 2.1.6 — 2026-12-12 (Worker 2.0.5 deploys separately)
+
+- Keep per-park refresh times, avoid repeat first-load requests and reduce idle watch sync traffic.
+- Correct daylight-saving watch expiry, small-screen duration controls, single-watch desktop layout and dense history charts.
+- Protect subscription changes, restrict push destinations, guard queued retries and preserve deployed push keys.
+- Narrow D1 baseline and history reads and bound provider requests.
+- Add integrated Worker, browser, upgrade and local D1 checks. [Audit and limitations](docs/parkpulse-2.1.6-audit.md).
+
 ## 2.1.5 — 2026-12-10
 
 - Highlight upcoming ticketed events and their countdown during the regular-to-event handoff.

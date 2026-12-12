@@ -1,8 +1,8 @@
-import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.1.5";
-import { store } from "./store.js?v=2.1.5";
-import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.1.5";
-import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.1.5";
-import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.1.5";
+import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.1.6";
+import { store } from "./store.js?v=2.1.6";
+import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.1.6";
+import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.1.6";
+import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.1.6";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -13,11 +13,15 @@ const installHelpSheet = $("#installHelpSheet");
 const installHelpBackdrop = $("#installHelpBackdrop");
 const pullRefresh = $("#pullRefresh");
 const pullRefreshLabel = $("#pullRefreshLabel");
-const APP_VERSION = "2.1.5";
+const APP_VERSION = "2.1.6";
 let installPrompt = null;
 let pushOn = false;
 let rulesSynced = false;
 let syncQueue = Promise.resolve();
+let syncedEndpoint = null;
+let lastSyncAt = 0;
+let pushCheck = null;
+let disablingPush = false;
 let backendState = { ok: null };
 let analyticsState = null;
 let serviceWorkerRegistration = null;
@@ -457,10 +461,15 @@ function crowdMarkup(crowd, hours, now = Date.now()) {
   return "";
 }
 function zonedDateToUtc(year, month, day, hour, timeZone) {
-  let guess = Date.UTC(year, month - 1, day, hour, 0, 0);
-  const parts = zoneParts(new Date(guess), timeZone);
-  const represented = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
-  guess -= represented - guess;
+  // The UTC guess can be on the other side of a DST transition.
+  const target = Date.UTC(year, month - 1, day, hour, 0, 0);
+  let guess = target;
+  for (let pass = 0; pass < 2; pass++) {
+    const p = zoneParts(new Date(guess), timeZone);
+    const delta = target - Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+    if (!delta) break;
+    guess += delta;
+  }
   return guess;
 }
 function parkDayEnd(parkId, now = new Date()) {
@@ -486,7 +495,7 @@ function rideComparison(ride, now = Date.now()) {
   if (!ride || isRideStale(ride) || !ride.isOpen || !ride.baselineReady) return null;
   if (ticketedEventState(rideData.hoursForPark(ride.parkId), now)) return null;
 
-  const wait = Number(ride.waitTime);
+  const wait = ride.waitTime == null ? NaN : Number(ride.waitTime);
   const typical = Number(ride.typicalWait);
   const baselineDays = Number(ride.baselineDays || 0);
   const baselineMinutes = Number(ride.baselineMinutes || 0);
@@ -573,7 +582,7 @@ function recommendationScore(ride, state = store.snapshot) {
   if (!ride || !ride.isOpen || isRideStale(ride) || ride.sourceMissing) return -Infinity;
   const id = String(ride.id);
   const comparison = rideComparison(ride);
-  const wait = Number(ride.waitTime);
+  const wait = ride.waitTime == null ? NaN : Number(ride.waitTime);
   let score = 0;
 
   if (state.favorites.includes(id)) score += 220;
@@ -589,7 +598,7 @@ function recommendationReason(ride, state = store.snapshot) {
   if (!ride.isOpen) return "Currently unavailable.";
   const id = String(ride.id);
   const comparison = rideComparison(ride);
-  const wait = Number(ride.waitTime);
+  const wait = ride.waitTime == null ? NaN : Number(ride.waitTime);
   const priority = state.favorites.includes(id) ? "Favorite" : "";
 
   if (comparison?.percentDelta <= -25) {
@@ -693,6 +702,9 @@ function renderStatusBanner() {
     message = "A ParkPulse update is ready.";
     action = "update-app";
     actionLabel = "Update";
+  } else if (store.storageAvailable === false) {
+    tone = "error";
+    message = "Device storage unavailable. Watch changes won't save or sync. Check browser storage and reload.";
   } else if (!navigator.onLine) {
     tone = "offline";
     message = "You’re offline — showing the last data ParkPulse has.";
@@ -728,7 +740,7 @@ function applyPendingUpdate() {
 }
 async function checkForAppUpdate() {
   const registration = serviceWorkerRegistration;
-  if (!registration || !navigator.onLine || pendingServiceWorker) return;
+  if (!registration || document.hidden || !navigator.onLine || pendingServiceWorker) return;
 
   try {
     const response = await fetch(`./version.json?check=${Date.now()}`, { cache: "no-store" });
@@ -874,20 +886,20 @@ function rideTrendMarkup(ride, status) {
 
 function rideCard(ride, state = store.snapshot, index = 0) {
   const favorite = state.favorites.includes(String(ride.id));
-  const rule = store.ruleForRide(ride.id);
+  const rule = state.rules.find(item => item.rideId === String(ride.id));
   const status = rideStatus(ride);
   const valueBadge = typicalComparisonBadge(ride);
   const explanation = state.sort === "recommended" && index < 3 && ride.isOpen && !status.stale
     ? recommendationReason(ride, state)
     : "";
-  return `<article class="ride-card liquid-glass ${rule ? "watching" : ""} ${status.stale ? "stale" : ""}" data-ride-id="${ride.id}">
-    <button class="ride-main" type="button" data-open-ride="${ride.id}">
+  return `<article class="ride-card liquid-glass ${rule ? "watching" : ""} ${status.stale ? "stale" : ""}" data-ride-id="${escapeHtml(ride.id)}">
+    <button class="ride-main" type="button" data-open-ride="${escapeHtml(ride.id)}">
       <div class="ride-copy"><span class="ride-land">${escapeHtml(ride.land)}</span><h3>${escapeHtml(rideDisplayName(ride))}</h3><div class="ride-meta"><span class="updated">${escapeHtml(status.updated)}</span>${rule ? `<span class="watch-badge">Watching</span>` : ""}${valueBadge ? `<span class="value-badge ${valueBadge.tone}">${escapeHtml(valueBadge.text)}</span>` : ""}</div>${explanation ? `<div class="recommendation-hint"><span aria-hidden="true">✦</span>${escapeHtml(explanation)}</div>` : ""}</div>
       <div class="ride-status"><div class="ride-wait-line"><span class="wait ${status.stale ? "stale" : ride.isOpen ? "open" : "closed"}">${escapeHtml(status.wait)}</span>${rideTrendMarkup(ride, status)}</div><span class="status-label">${escapeHtml(status.label)}</span></div>
     </button>
     <div class="ride-actions">
-      <button class="favorite-button ${favorite ? "active" : ""}" type="button" data-favorite="${ride.id}" aria-pressed="${favorite}" aria-label="${favorite ? "Unfavorite" : "Favorite"} ${escapeHtml(rideDisplayName(ride))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/></svg></button>
-      <button class="watch-button ${rule ? "active" : ""}" type="button" data-open-ride="${ride.id}" aria-label="${rule ? "Edit alert" : "Watch"} ${escapeHtml(rideDisplayName(ride))}">${iconBell(Boolean(rule))}</button>
+      <button class="favorite-button ${favorite ? "active" : ""}" type="button" data-favorite="${escapeHtml(ride.id)}" aria-pressed="${favorite}" aria-label="${favorite ? "Unfavorite" : "Favorite"} ${escapeHtml(rideDisplayName(ride))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/></svg></button>
+      <button class="watch-button ${rule ? "active" : ""}" type="button" data-open-ride="${escapeHtml(ride.id)}" aria-label="${rule ? "Edit alert" : "Watch"} ${escapeHtml(rideDisplayName(ride))}">${iconBell(Boolean(rule))}</button>
     </div>
   </article>`;
 }
@@ -949,8 +961,7 @@ function crowdUnavailableReason(status, crowd) {
   return "Not enough data";
 }
 
-function dashboardMetricsMarkup(parkId, schedule, status, crowd, dashboard = store.snapshot.dashboard) {
-  const metrics = dashboardMetrics(parkId, schedule, status, crowd);
+function dashboardMetricsMarkup(metrics, status, crowd, dashboard) {
   const crowdNote = metrics.crowdLevel == null ? crowdUnavailableReason(status, crowd) : "";
   const microTrend = { up: { symbol: "↗", label: "Growing" }, down: { symbol: "↘", label: "Easing" }, steady: { symbol: "→", label: "Steady" } }[metrics.crowdTrend] || null;
   return `<div class="dashboard-stat stat-operating${status.key === "transition" && metrics.operating == null ? " stat-paused" : ""}" aria-label="${metrics.known == null ? "Operating attractions unavailable" : `${metrics.operating} of ${metrics.known} attractions with fresh status are operating`}">
@@ -992,7 +1003,7 @@ function dashboardConditionMarkup(state, schedule, status, crowd) {
     ${state.dashboard.showHours && eventHours ? `<span class="dashboard-event-hours">${escapeHtml(eventHours)}</span>` : ""}
     <p>${metrics.operating == null ? "Regular operations have ended. Live attraction availability may be limited until the event begins." : "Regular operations have ended. Live waits are shown for attractions reporting open."}</p>
   </div>` : "";
-  return `${handoff}<div class="dashboard-metrics ${state.dashboard.showCrowd ? "" : "dashboard-two-stats"}">${dashboardMetricsMarkup(state.selectedParkId, schedule, status, crowd, state.dashboard)}</div>
+  return `${handoff}<div class="dashboard-metrics ${state.dashboard.showCrowd ? "" : "dashboard-two-stats"}">${dashboardMetricsMarkup(metrics, status, crowd, state.dashboard)}</div>
     ${!transition && state.dashboard.showHours && hours ? `<span class="park-hours">${escapeHtml(hours)}</span>` : ""}
     ${state.dashboard.showHours && eventWindow && regularHours ? `<span class="park-hours dashboard-regular-hours">Regular hours · ${escapeHtml(regularHours)}</span>` : ""}`;
 }
@@ -1019,7 +1030,6 @@ function renderExplore() {
   const crowd = rideData.crowdForPark(state.selectedParkId);
   const activeResort = RESORT_BY_ID.get(state.selectedResortId) || RESORTS[0];
   const dashboard = state.dashboard;
-  const hours = formatParkHours(schedule, Date.now(), state.useLocalTime);
   const events = formatTicketedEvents(schedule, state.useLocalTime);
   // Park mood is decorative only: it never changes the user's accent setting.
   const parkMoods = { 5: "epcot", 6: "magic", 7: "studios", 8: "animal", 16: "disneyland", 17: "dca" };
@@ -1092,7 +1102,7 @@ function renderWatching() {
       const ride = rideData.rideById(rule.rideId);
       const detail = [rule.reopen ? "Reopening" : null, rule.threshold ? `≤ ${rule.threshold} min` : null].filter(Boolean).join(" · ");
       const status = rideStatus(ride);
-      return `<article class="watch-card liquid-glass ${status.stale ? "stale" : ""}"><button class="watch-card-main" type="button" data-open-ride="${rule.rideId}"><span class="ride-land">${escapeHtml(parkName(rule.parkId))}</span><h3>${escapeHtml(watchDisplayName(rule, ride))}</h3><p>${escapeHtml(detail || "Status watch")} · ${remaining(rule)}</p></button><div class="watch-live"><span class="wait ${status.stale ? "stale" : ride?.isOpen ? "open" : "closed"}">${escapeHtml(status.wait)}</span><button class="delete-watch" type="button" data-delete-watch="${rule.rideId}" aria-label="Stop watching ${escapeHtml(watchDisplayName(rule, ride))}">×</button></div></article>`;
+      return `<article class="watch-card liquid-glass ${status.stale ? "stale" : ""}"><button class="watch-card-main" type="button" data-open-ride="${escapeHtml(rule.rideId)}"><span class="ride-land">${escapeHtml(parkName(rule.parkId))}</span><h3>${escapeHtml(watchDisplayName(rule, ride))}</h3><p>${escapeHtml(detail || "Status watch")} · ${remaining(rule)}</p></button><div class="watch-live"><span class="wait ${status.stale ? "stale" : ride?.isOpen ? "open" : "closed"}">${escapeHtml(status.wait)}</span><button class="delete-watch" type="button" data-delete-watch="${escapeHtml(rule.rideId)}" aria-label="Stop watching ${escapeHtml(watchDisplayName(rule, ride))}">×</button></div></article>`;
     }).join("") : `<div class="empty liquid-glass"><span class="empty-icon">🔔</span><h3>Nothing here yet</h3><p>Pick a ride, set a target, and ParkPulse will keep an eye on it.</p><button type="button" data-view-jump="explore">Find a ride</button></div>`}</div>`;
 }
 async function refreshBackendState() {
@@ -1186,6 +1196,8 @@ function renderSettings() {
           ? "Waiting for the first scheduled check"
           : notificationEngine.status === "stale"
             ? `Last checked ${relativeTime(notificationEngine.lastCheck)} · scheduler may be stuck`
+            : notificationEngine.reason === "no-fresh-rides"
+              ? "No fresh rides in the latest check. Waiting for the feeds to recover."
             : notificationEngine.reason === "d1-read-limit"
               ? "D1 read limit reached — ride alerts are paused until Cloudflare resets usage or the plan is upgraded."
               : "D1 is unavailable — ride alerts may be paused.";
@@ -1308,7 +1320,8 @@ function updateWatchBadge() {
 }
 function dashboardRefreshCopy() {
   if (rideData.refreshing) return "Checking…";
-  if (rideData.updatedAt) return `Checked ${relativeTime(rideData.updatedAt)}`;
+  const checked = rideData.checkedAt(store.snapshot.selectedParkId);
+  if (checked) return `Checked ${relativeTime(checked)}`;
   return rideData.error ? "Check unavailable" : "Loading…";
 }
 function renderRefreshCopy() {
@@ -1316,7 +1329,8 @@ function renderRefreshCopy() {
   if (el) el.textContent = dashboardRefreshCopy();
 }
 function renderParkHours() {
-  const parkId = store.snapshot.selectedParkId;
+  const state = store.snapshot;
+  const parkId = state.selectedParkId;
   const schedule = rideData.hoursForPark(parkId);
   const status = parkOperatingState(schedule);
   const statusSlot = $(".park-status-slot", views.explore);
@@ -1324,10 +1338,10 @@ function renderParkHours() {
   const conditionSlot = $(".dashboard-condition-slot", views.explore);
   if (conditionSlot) {
     conditionSlot.dataset.parkState = status.key;
-    conditionSlot.innerHTML = dashboardConditionMarkup(store.snapshot, schedule, status, rideData.crowdForPark(parkId));
+    conditionSlot.innerHTML = dashboardConditionMarkup(state, schedule, status, rideData.crowdForPark(parkId));
   }
 
-  parksForResort(store.snapshot.selectedResortId).forEach((park) => {
+  parksForResort(state.selectedResortId).forEach((park) => {
     const button = $(`[data-park="${park.id}"]`, views.explore);
     if (!button) return;
     const chipStatus = parkOperatingState(rideData.hoursForPark(park.id));
@@ -1338,17 +1352,28 @@ function renderParkHours() {
   });
 
   const featureSlot = $(".park-feature-slot", views.explore);
-  if (featureSlot && featureSlot.dataset.parkState !== status.key) {
+  // Stale rides and changed waits must also update when search has focus.
+  if (featureSlot) {
     featureSlot.dataset.parkState = status.key;
-    featureSlot.innerHTML = parkFeatureMarkup(store.snapshot, schedule, status);
+    featureSlot.innerHTML = parkFeatureMarkup(state, schedule, status);
     bindRideCards(featureSlot);
     const another = $("[data-next-up-another]", featureSlot);
     if (another) another.onclick = cycleNextUp;
   }
 
+  const watches = $(".dashboard-watches", views.explore);
+  if (watches) {
+    watches.outerHTML = dashboardWatchesMarkup(state);
+    const updated = $(".dashboard-watches", views.explore);
+    if (updated) {
+      bindRideCards(updated);
+      $("[data-view-jump]", updated).onclick = () => selectView("watching");
+    }
+  }
+
   const eventsEl = $(".park-events", views.explore);
   if (eventsEl) {
-    const events = formatTicketedEvents(schedule, store.snapshot.useLocalTime);
+    const events = formatTicketedEvents(schedule, state.useLocalTime);
     eventsEl.innerHTML = events.map((event) =>
       `<span class="park-event"><b>✦ ${escapeHtml(event.name)}</b><span>${escapeHtml(event.hours)}</span></span>`
     ).join("");
@@ -1528,9 +1553,10 @@ function openRide(id) {
   const existing = store.ruleForRide(id);
   if (!ride && !existing) return;
   const model = ride || existing;
+  sheet.scrollTop = 0;
   sheet.dataset.rideId = String(id);
   sheetReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  sheet.innerHTML = `<div class="sheet-handle"></div><div class="sheet-head"><div><span class="ride-land">${escapeHtml(model.land || parkName(model.parkId))}</span><h2 id="sheetTitle">${escapeHtml(rideDisplayName(model))}</h2></div><div class="sheet-actions"><button class="sheet-action" type="button" data-share-ride="${id}" aria-label="Share ${escapeHtml(rideDisplayName(model))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button><button class="sheet-close" type="button" data-close-sheet aria-label="Close">×</button></div></div>
+  sheet.innerHTML = `<div class="sheet-handle"></div><div class="sheet-head"><div><span class="ride-land">${escapeHtml(model.land || parkName(model.parkId))}</span><h2 id="sheetTitle">${escapeHtml(rideDisplayName(model))}</h2></div><div class="sheet-actions"><button class="sheet-action" type="button" data-share-ride="${escapeHtml(id)}" aria-label="Share ${escapeHtml(rideDisplayName(model))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button><button class="sheet-close" type="button" data-close-sheet aria-label="Close">×</button></div></div>
     <div class="sheet-status"><span class="wait ${rideStatus(ride).stale ? "stale" : ride?.isOpen ? "open" : "closed"}">${escapeHtml(rideStatus(ride).wait)}</span><small>${escapeHtml(rideStatus(ride).label)}</small></div>
     ${sharedRidePwaHint(id)}
     ${ride ? `<div class="sheet-recommendation"><span>ParkPulse context</span><strong>${escapeHtml(recommendationReason(ride, store.snapshot))}</strong></div>` : ""}
@@ -1557,7 +1583,7 @@ function openRide(id) {
   let thresholdEnabled = Boolean(existing?.threshold), threshold = Number(existing?.threshold || 30);
   const refreshThreshold = () => { $("#thresholdValue").textContent = threshold; $("#thresholdControls").classList.toggle("disabled", !thresholdEnabled); $("#thresholdToggle").classList.toggle("active", thresholdEnabled); $("#thresholdToggle").textContent = thresholdEnabled ? "On" : "Off"; };
   $("#thresholdToggle").onclick = () => { thresholdEnabled = !thresholdEnabled; refreshThreshold(); };
-  $$('[data-step]', sheet).forEach((b) => b.onclick = () => { threshold = Math.max(5, Math.min(180, threshold + Number(b.dataset.step))); refreshThreshold(); });
+  $$('[data-step]', sheet).forEach((b) => b.onclick = () => { threshold = Math.max(5, Math.min(300, threshold + Number(b.dataset.step))); refreshThreshold(); });
   $('[data-close-sheet]').onclick = closeSheet; backdrop.onclick = closeSheet;
   $('[data-remove-current]', sheet)?.addEventListener("click", async () => { store.removeRule(id); const synced = await safeSync(); closeSheet(); if (synced) toast("Watch removed"); });
   $("#watchForm").onsubmit = async (event) => {
@@ -1567,7 +1593,8 @@ function openRide(id) {
     if (!reopen && !waitTarget) return toast("Choose at least one alert.");
     const duration = $("#durationSelect").value;
     store.saveRule({ rideId: id, parkId: model.parkId, rideName: rideDisplayName(model), canonicalName: model.canonicalName || rideDisplayName(model), land: model.land || "", reopen, threshold: waitTarget, expiresAt: duration === "keep" ? existing.expiresAt : durationExpiry(duration, model.parkId), createdAt: existing?.createdAt || Date.now() });
-    if (!pushOn) toast("Watch saved — turn on notifications if you want it to buzz you.");
+    if (store.storageAvailable === false) toast("Watch kept for this session only. Storage unavailable.");
+    else if (!pushOn) toast("Watch saved — turn on notifications if you want it to buzz you.");
     else { if (await safeSync()) toast("Watch saved"); }
     closeSheet();
   };
@@ -1584,13 +1611,13 @@ async function loadRideInsights(id) {
 
   const stats = [];
   if (data.todayLow != null && data.todayHigh != null) {
-    stats.push(`<div><span>Today</span><strong>${data.todayLow}–${data.todayHigh} min</strong></div>`);
+    stats.push(`<div><span>Today</span><strong>${escapeHtml(data.todayLow)}–${escapeHtml(data.todayHigh)} min</strong></div>`);
   }
   if (data.typicalNow != null) {
-    stats.push(`<div><span>Typical now</span><strong>${data.typicalNow} min</strong></div>`);
+    stats.push(`<div><span>Typical now</span><strong>${escapeHtml(data.typicalNow)} min</strong></div>`);
   }
   if (data.typicalRange?.low != null && data.typicalRange?.high != null) {
-    stats.push(`<div><span>Usual range</span><strong>${data.typicalRange.low}–${data.typicalRange.high} min</strong></div>`);
+    stats.push(`<div><span>Usual range</span><strong>${escapeHtml(data.typicalRange.low)}–${escapeHtml(data.typicalRange.high)} min</strong></div>`);
   }
 
   const sourceCopy = data.baselineSource === "themeparks-history"
@@ -1612,7 +1639,9 @@ async function loadRideHistory(id, range = "today") {
   const data = await fetchRideHistory(id, range);
   if (request !== historyRequest || !host.isConnected || sheet.dataset.rideId !== String(id)) return;
   if (!data) { host.textContent = "History couldn’t load. Try another range or reopen this ride."; return; }
-  const points = data.points || [];
+  const points = (Array.isArray(data.points) ? data.points : [])
+    .map(point => ({ ...point, time: Date.parse(point?.observedAt) }))
+    .filter(point => Number.isFinite(point.time));
   const open = points.filter(p => p.isOpen && Number.isFinite(p.waitTime));
   if (!open.length) { host.textContent = "No posted waits collected in this range yet."; return; }
 
@@ -1623,17 +1652,18 @@ async function loadRideHistory(id, range = "today") {
   const axisMax = Math.max(15, Math.ceil(high / 15) * 15);
   const start = Date.parse(data.startAt), end = Date.parse(data.endAt);
   const plot = { left: 46, right: 590, top: 10, bottom: 130 };
-  const x = p => plot.left + (Date.parse(p.observedAt) - start) / Math.max(1, end - start) * (plot.right - plot.left);
+  const x = p => plot.left + (p.time - start) / Math.max(1, end - start) * (plot.right - plot.left);
   const yValue = value => plot.bottom - value / axisMax * (plot.bottom - plot.top);
   const y = p => yValue(p.waitTime);
 
-  const ordered = [...points].sort((p1, p2) => Date.parse(p1.observedAt) - Date.parse(p2.observedAt));
+  const ordered = points.sort((a,b) => a.time - b.time);
   const gapLimitMs = Math.max(10, Number(data.bucketMinutes || 5) * 1.75) * 60_000;
-  const segments = [];
+  const segments = [], isolated = [];
   let segment = [];
   let previousOpen = null;
   const flushSegment = () => {
     if (segment.length >= 2) segments.push(segment);
+    else if (segment.length === 1) isolated.push(segment[0]);
     segment = [];
     previousOpen = null;
   };
@@ -1643,7 +1673,7 @@ async function loadRideHistory(id, range = "today") {
       flushSegment();
       continue;
     }
-    if (previousOpen && Date.parse(point.observedAt) - Date.parse(previousOpen.observedAt) > gapLimitMs) flushSegment();
+    if (previousOpen && point.time - previousOpen.time > gapLimitMs) flushSegment();
     segment.push(point);
     previousOpen = point;
   }
@@ -1652,7 +1682,9 @@ async function loadRideHistory(id, range = "today") {
   const lines = segments.map(group =>
     `<polyline class="history-line" points="${group.map(p => `${x(p).toFixed(2)},${y(p).toFixed(2)}`).join(" ")}"/>`
   ).join("");
-  const dots = open.map(p => `<circle cx="${x(p).toFixed(2)}" cy="${y(p).toFixed(2)}" r="2.25"/>`).join("");
+  // Keep the exact polyline geometry and gaps. At high density, only
+  // isolated readings need their own SVG nodes (up to 1,441 otherwise).
+  const dots = (open.length > 120 ? isolated : open).map(p => `<circle cx="${x(p).toFixed(2)}" cy="${y(p).toFixed(2)}" r="2.25"/>`).join("");
 
   const yTicks = [0, axisMax / 3, axisMax * 2 / 3, axisMax];
   const grid = yTicks.map(value => {
@@ -1685,7 +1717,7 @@ async function loadRideHistory(id, range = "today") {
       <div><span>− Average</span><strong>${average}m</strong></div>
       <div><span>↑ High</span><strong>${high}m</strong></div>
     </div>
-    <small class="history-note">${data.bucketMinutes}-minute posted waits. Gaps mean the ride was closed or data wasn’t available.</small>`;
+    <small class="history-note">${escapeHtml(data.bucketMinutes)}-minute posted waits. Gaps mean the ride was closed or data wasn’t available.</small>`;
 }
 
 function closeSheet() {
@@ -1782,11 +1814,16 @@ function safeSync(options = {}) {
   syncQueue = task.catch(() => false);
   return task;
 }
-async function performSync({ quiet = false } = {}) {
+async function performSync({ quiet = false, subscription = null } = {}) {
+  if (store.storageAvailable === false || disablingPush) return false;
   try {
     const sent = JSON.stringify(store.snapshot.rules);
-    const result = await syncRules(JSON.parse(sent));
+    const result = await syncRules(JSON.parse(sent), subscription);
     rulesSynced = result?.synced === true && sent === JSON.stringify(store.snapshot.rules);
+    if (rulesSynced) {
+      syncedEndpoint = result.endpoint;
+      lastSyncAt = Date.now();
+    }
     if (result?.synced === false && result.reason === "subscription") {
       pushOn = false;
       renderWatching();
@@ -1807,23 +1844,33 @@ async function performSync({ quiet = false } = {}) {
   }
 }
 async function refreshPushState({ sync = false } = {}) {
-  let next;
-  try { next = Boolean(await currentSubscription()); }
-  catch {
-    rulesSynced = false;
-    renderSettings(); bindDynamic();
-    return;
-  }
-  const changed = next !== pushOn;
-  pushOn = next;
-
-  if (sync && pushOn) await safeSync({ quiet: true });
-
-  if (changed) {
-    renderWatching();
-    renderSettings();
-    bindDynamic();
-  }
+  if (disablingPush) return;
+  if (pushCheck) return pushCheck;
+  pushCheck = (async () => {
+    // Check browser permission and endpoint locally every minute. Reconcile
+    // with the server on change, after failure, or every 15 minutes.
+    const due = !rulesSynced || Date.now() - lastSyncAt >= 15 * 60000;
+    let sub;
+    try { sub = await currentSubscription({ checkKey: due }); }
+    catch {
+      rulesSynced = false;
+      renderSettings(); bindDynamic();
+      return;
+    }
+    if (disablingPush) return;
+    const changed = Boolean(sub) !== pushOn;
+    pushOn = Boolean(sub);
+    if (!sub) rulesSynced = false;
+    if (sync && sub && (due || sub.endpoint !== syncedEndpoint)) {
+      await safeSync({ quiet: true, subscription: sub });
+    }
+    if (changed) {
+      renderWatching();
+      renderSettings();
+      bindDynamic();
+    }
+  })();
+  try { await pushCheck; } finally { pushCheck = null; }
 }
 async function activatePush() {
   const platform = platformInfo();
@@ -1836,9 +1883,9 @@ async function activatePush() {
       : "Notifications are blocked in your browser or device settings.");
   }
   try {
-    await enablePush();
+    const subscription = await enablePush();
     pushOn = true;
-    const synced = await safeSync();
+    const synced = await safeSync({ subscription });
     render();
     if (synced) toast("Notifications are on — watches synced");
   } catch (error) {
@@ -1846,8 +1893,19 @@ async function activatePush() {
   }
 }
 async function deactivatePush() {
-  try { await disablePush(); pushOn = false; rulesSynced = false; render(); toast("Notifications disabled"); }
+  if (disablingPush) return;
+  disablingPush = true;
+  try {
+    await pushCheck;
+    await syncQueue;
+    await disablePush();
+    pushOn = false;
+    rulesSynced = false;
+    render();
+    toast("Notifications disabled");
+  }
   catch { toast("Couldn’t disable notifications. Try again."); }
+  finally { disablingPush = false; }
 }
 async function testNotification() {
   try { await sendTestPush(); toast("Test sent — you should get it in a second."); }
@@ -2030,11 +2088,14 @@ async function init() {
   setTheme();
   setupLiquidGlassMotion();
   setupPullToRefresh();
-setupSheetDismissGesture();
+  setupSheetDismissGesture();
   if ("serviceWorker" in navigator) {
+    // First install also emits controllerchange. Reload only to adopt an
+    // update, otherwise startup repeats all park requests and watch writes.
+    const upgrading = Boolean(navigator.serviceWorker.controller);
     let reloading = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (reloading) return;
+      if (reloading || (!upgrading && !pendingServiceWorker)) return;
       reloading = true;
       location.reload();
     });
@@ -2069,9 +2130,15 @@ setupSheetDismissGesture();
     renderStatusBanner();
   });
   window.addEventListener("offline", renderStatusBanner);
+  window.addEventListener("storage", event => store.receiveWatches(event));
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
+      store.pruneExpired();
       refreshPushState({ sync: true });
+      const last = Date.parse(rideData.checkedAt(store.snapshot.selectedParkId));
+      if (!rideData.refreshing && navigator.onLine && (!last || Date.now() - last >= 300000)) {
+        void refreshRelevantParks();
+      }
       refreshBackendState();
       refreshAnalyticsState();
       checkForAppUpdate();
@@ -2089,7 +2156,8 @@ setupSheetDismissGesture();
     renderStatusBanner();
   });
   store.addEventListener("change", (e) => {
-    if (["rules", "expired", "rule-migration"].includes(e.detail.reason)) {
+    if (store.storageAvailable === false) renderStatusBanner();
+    if (["rules", "expired", "rule-migration", "remote-watches"].includes(e.detail.reason)) {
       rulesSynced = false;
       // Watches from another resort remain in Watching, even when browsing WDW.
       if (e.detail.reason === "rules") void refreshRelevantParks();
@@ -2112,27 +2180,31 @@ setupSheetDismissGesture();
   selectView(active);
   renderStatusBanner();
   await refreshRelevantParks();
-  migrateLegacyRules();
-  if (pushOn) await safeSync({ quiet: true });
+  if (migrateLegacyRules() && pushOn) void safeSync({ quiet: true });
   if (deepLinkRide && rideData.rideById(deepLinkRide)) openRide(deepLinkRide);
-  setInterval(async () => {
-    await refreshRelevantParks();
-    renderSettings();
-    bindDynamic();
+  setInterval(() => {
+    if (!document.hidden && navigator.onLine) void refreshRelevantParks();
   }, Number(window.PARKPULSE_CONFIG?.REFRESH_INTERVAL_MS || 300000));
   setInterval(() => {
-    if (navigator.onLine) refreshBackendState();
+    if (!document.hidden && navigator.onLine) refreshBackendState();
   }, 5 * 60 * 1000);
   setInterval(() => {
-    if (navigator.onLine) refreshAnalyticsState();
+    if (!document.hidden && navigator.onLine) refreshAnalyticsState();
   }, 15 * 60 * 1000);
   setInterval(() => {
+    if (document.hidden) return;
+    store.pruneExpired();
     if (navigator.onLine) {
       refreshPushState({ sync: true });
       if (!analyticsState?.ok) refreshAnalyticsState();
     }
     renderParkHours();
+    renderRefreshCopy();
     renderRideResults();
+    if (store.snapshot.rules.length) {
+      renderWatching();
+      bindDynamic();
+    }
   }, 60 * 1000);
 }
 init();

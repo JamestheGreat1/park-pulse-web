@@ -38,12 +38,13 @@ jobs:
       - name: Verify RC scoped service worker, separate watches and offline cache
         run: node rc-2-1/rc-smoke.cjs
   published:
-    name: Live RC URL and stable 2.0 isolation
+    name: Live RC URL and stable app isolation
     runs-on: ubuntu-24.04
     needs: browser
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     timeout-minutes: 8
     steps:
+      - uses: actions/checkout@v4
       - name: Verify RC published and stable app untouched
         shell: bash
         run: |
@@ -62,8 +63,8 @@ jobs:
               && curl -fsSL --max-time 15 "${BASE}/rc-2-1/assets/js/push.js?check=${GITHUB_RUN_ID}" -o /tmp/rc-push.js \
               && grep -q 'candidate.scope!==expectedScope' /tmp/rc-push.js \
               && curl -fsSL --max-time 15 "${BASE}/version.json?check=${GITHUB_RUN_ID}" -o /tmp/stable-version.json \
-              && grep -q '"version": "2.0.0"' /tmp/stable-version.json; then
-              echo "PASS: RC installable assets live and stable 2.0.0 unaffected"
+              && cmp -s version.json /tmp/stable-version.json; then
+              echo "PASS: RC installable assets live and stable manifest matches the release"
               exit 0
             fi
             sleep 10

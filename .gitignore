@@ -5,3 +5,10 @@ worker/node_modules/
 .parkpulse-staging/
 worker/.dev.vars*
 worker/.env*
+
+.parkpulse-admin-token.txt
+.parkpulse-refresh-token.txt
+worker/.wrangler/
+worker/dry-run/
+node_modules/
+.stable-v2/

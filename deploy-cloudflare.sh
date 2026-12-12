@@ -29,6 +29,9 @@ require() {
 
 require node
 require npm
+if [[ "$SKIP_GIT_PUSH" == false && "$(git -C "$ROOT" branch --show-current)" != "main" ]]; then
+  die "Automatic publishing is only available from main. Use --skip-git-push to skip Git publishing."
+fi
 require npx
 require git
 require curl
@@ -38,7 +41,7 @@ require curl
 cd "$WORKER_DIR"
 
 step "Installing Worker dependencies"
-npm install
+npm ci
 
 step "Checking Cloudflare authorization"
 set +e
@@ -198,8 +201,8 @@ cd "$ROOT"
 if [[ "$SKIP_GIT_PUSH" == false ]]; then
   step "Publishing any configuration change"
   git add -- assets/js/config.js worker/wrangler.toml
-  if ! git diff --cached --quiet; then
-    git commit -m "Configure ParkPulse Worker deployment"
+  if ! git diff --cached --quiet -- assets/js/config.js worker/wrangler.toml; then
+    git commit -m "Configure ParkPulse Worker deployment" -- assets/js/config.js worker/wrangler.toml
     git push origin main
   else
     echo "GitHub configuration is already current."

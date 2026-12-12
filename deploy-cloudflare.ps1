@@ -10,7 +10,6 @@ $RepoRoot = $PSScriptRoot
 $WorkerDir = Join-Path $RepoRoot "worker"
 $WranglerConfig = Join-Path $WorkerDir "wrangler.toml"
 $FrontendConfig = Join-Path $RepoRoot "assets\js\config.js"
-$VapidKeyFile = Join-Path $RepoRoot ".parkpulse-vapid-keys.json"
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 function Write-Step([string]$Message) {
@@ -78,11 +77,15 @@ if (-not (Test-Path $WranglerConfig)) {
     throw "Run this script from the ParkPulse repository root. worker\wrangler.toml is missing."
 }
 
+if (-not $SkipGitPush -and (& git -C $RepoRoot branch --show-current) -ne "main") {
+    throw "Automatic publishing is only available from main. Use -SkipGitPush to skip Git publishing."
+}
+
 Push-Location $WorkerDir
 try {
     Write-Step "Installing the Worker dependencies"
-    & npm install
-    Assert-LastCommand "npm install"
+    & npm ci
+    Assert-LastCommand "npm ci"
 
     Write-Step "Checking Cloudflare authorization"
     $WhoAmI = (& npx wrangler whoami 2>&1 | Out-String)
@@ -124,63 +127,27 @@ try {
         "database_id = `"$DatabaseId`""
     )
 
-    Write-Step "Loading or generating the VAPID key pair used for Web Push"
-    if (Test-Path $VapidKeyFile) {
-        $SavedKeys = [IO.File]::ReadAllText($VapidKeyFile) | ConvertFrom-Json
-        $PublicKey = [string]$SavedKeys.publicKey
-        $PrivateKey = [string]$SavedKeys.privateKey
-    }
-    else {
-        $VapidOutput = @(& node .\scripts\generate-vapid.mjs)
-        Assert-LastCommand "Generating VAPID keys"
-        $PublicLine = $VapidOutput | Where-Object { $_ -like "VAPID_SERVER_PUBLIC_KEY=*" } | Select-Object -First 1
-        $PrivateLine = $VapidOutput | Where-Object { $_ -like "VAPID_SERVER_PRIVATE_KEY=*" } | Select-Object -First 1
-        if (-not $PublicLine -or -not $PrivateLine) {
-            throw "The VAPID generator did not return both keys."
+    # Routine deployments must never generate a new VAPID identity.
+    Write-Step "Checking the deployed Worker secrets"
+    $SecretsJson = (& npx wrangler secret list --format json | Out-String)
+    Assert-LastCommand "Listing Worker secrets"
+    $SecretNames = @($SecretsJson | ConvertFrom-Json | ForEach-Object { $_.name })
+    foreach ($Name in @("VAPID_SERVER_PRIVATE_KEY", "THEMEPARKS_API_KEY", "REFRESH_ADMIN_TOKEN")) {
+        if ($SecretNames -notcontains $Name) {
+            throw "Restore the existing $Name secret before deploying. Do not rotate the VAPID key pair."
         }
-
-        $PublicKey = $PublicLine.Substring("VAPID_SERVER_PUBLIC_KEY=".Length)
-        $PrivateKey = $PrivateLine.Substring("VAPID_SERVER_PRIVATE_KEY=".Length)
-        $SavedKeys = @{
-            publicKey = $PublicKey
-            privateKey = $PrivateKey
-        } | ConvertTo-Json -Compress
-        [IO.File]::WriteAllText($VapidKeyFile, $SavedKeys + [Environment]::NewLine, $Utf8NoBom)
     }
-
-    if ([string]::IsNullOrWhiteSpace($PublicKey) -or [string]::IsNullOrWhiteSpace($PrivateKey)) {
-        throw "The saved VAPID key file is incomplete. Delete .parkpulse-vapid-keys.json and run the script again."
-    }
-    $Toml = [regex]::Replace(
-        $Toml,
-        '(?m)^VAPID_SERVER_PUBLIC_KEY\s*=\s*"[^"]*"',
-        "VAPID_SERVER_PUBLIC_KEY = `"$PublicKey`""
-    )
     [IO.File]::WriteAllText($WranglerConfig, $Toml, $Utf8NoBom)
 
     Write-Step "Creating the D1 tables"
     & npx wrangler d1 execute parkpulse --remote --file=.\schema.sql
     Assert-LastCommand "Applying the D1 schema"
 
-    Write-Step "Deploying the ParkPulse Worker and its secrets"
-
-    $SecretFile = [IO.Path]::GetTempFileName()
-    try {
-        $SecretJson = @{
-            VAPID_SERVER_PRIVATE_KEY = $PrivateKey
-        } | ConvertTo-Json -Compress
-        [IO.File]::WriteAllText($SecretFile, $SecretJson, $Utf8NoBom)
-
-        $DeployLines = @(& npx wrangler deploy --secrets-file $SecretFile 2>&1)
-        $DeployLines | ForEach-Object { Write-Host $_ }
-        Assert-LastCommand "Deploying the Worker"
-        $DeployText = $DeployLines | Out-String
-    }
-    finally {
-        if (Test-Path $SecretFile) {
-            Remove-Item -Force $SecretFile
-        }
-    }
+    Write-Step "Deploying the ParkPulse Worker with its existing secrets"
+    $DeployLines = @(& npx wrangler deploy 2>&1)
+    $DeployLines | ForEach-Object { Write-Host $_ }
+    Assert-LastCommand "Deploying the Worker"
+    $DeployText = $DeployLines | Out-String
 }
 finally {
     Pop-Location
@@ -263,9 +230,9 @@ if (-not $SkipGitPush) {
         & git add -- assets/js/config.js worker/wrangler.toml
         Assert-LastCommand "Staging the deployment configuration"
 
-        & git diff --cached --quiet
+        & git diff --cached --quiet -- assets/js/config.js worker/wrangler.toml
         if ($LASTEXITCODE -ne 0) {
-            & git commit -m "Configure ParkPulse push backend"
+            & git commit -m "Configure ParkPulse push backend" -- assets/js/config.js worker/wrangler.toml
             Assert-LastCommand "Committing the deployment configuration"
             & git push origin main
             Assert-LastCommand "Pushing the deployment configuration"
@@ -282,6 +249,6 @@ if (-not $SkipGitPush) {
 Write-Host ""
 Write-Host "ParkPulse push deployment is complete." -ForegroundColor Green
 Write-Host "Worker: $WorkerUrl"
-Write-Host "PWA: https://jamesthegreat1.github.io/park-pulse-web/"
-Write-Host "The reusable VAPID key pair is stored locally in .parkpulse-vapid-keys.json. Keep it private and do not commit it."
+Write-Host "PWA: https://app.useparkpulse.com/"
+Write-Host "Existing Worker secrets and VAPID identity were reused."
 Write-Host "GitHub Pages may take a minute or two to publish the updated Worker URL."

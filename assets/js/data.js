@@ -1,4 +1,4 @@
-export { PARKS, ALL_PARKS, PARK_BY_ID, RESORTS, RESORT_BY_ID, parksForResort, resortForPark, parkIdForRideKey, parkTimezone, parkName } from "./catalog.js?v=2.1.5";
+export { PARKS, ALL_PARKS, PARK_BY_ID, RESORTS, RESORT_BY_ID, parksForResort, resortForPark, parkIdForRideKey, parkTimezone, parkName } from "./catalog.js?v=2.1.6";
 
 export const STALE_AFTER_MS = 15 * 60 * 1000;
 
@@ -20,7 +20,7 @@ export function isSingleRiderName(name) {
 export function isRideStale(ride, now = Date.now()) {
   if (!ride || ride.sourceMissing || ride.sourceStale || !ride.lastUpdated) return true;
   const updated = new Date(ride.lastUpdated).getTime();
-  return !Number.isFinite(updated) || now - updated > STALE_AFTER_MS;
+  return !Number.isFinite(updated) || updated > now + 60000 || now - updated > STALE_AFTER_MS;
 }
 
 export function minutesLabel(wait, isOpen) {

@@ -245,18 +245,28 @@ test('offline relaunch restores last-good rides even when refresh fails', async 
 test('service worker precaches all modules and never caches HTTP failures', async () => {
   const handlers = {};
   const precached = [];
+  const photos = [];
   const writes = [];
   const context = vm.createContext({
     URL, Response, Request: class { constructor(url) { this.url = url; } },
     location: { origin: 'https://app.example' },
     self: { addEventListener: (name, handler) => { handlers[name] = handler; } },
-    caches: { open: async () => ({ addAll: async urls => precached.push(...urls.map(x => x.url)), match: async () => null, put: async (...args) => writes.push(args) }) },
+    caches: { open: async () => ({
+      addAll: async urls => precached.push(...urls.map(x => x.url)),
+      add: async path => {
+        photos.push(path);
+        if (path.endsWith('epcot.jpg')) throw Error('Optional photo unavailable');
+      },
+      match: async () => null, put: async (...args) => writes.push(args)
+    }) },
     fetch: async () => new Response('unavailable', { status: 503 })
   });
   vm.runInContext(fs.readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8'), context);
   let pending;
   handlers.install({ waitUntil: promise => { pending = promise; } });
   await pending;
+  assert.deepEqual(photos.sort(), ['animal-kingdom','epcot','hollywood-studios','magic-kingdom']
+    .map(name => `./assets/parks/${name}.jpg`));
   for (const name of ['app', 'api', 'data', 'store', 'push', 'config', 'seasonal']) {
     assert(precached.includes(`./assets/js/${name}.js?v=${VERSION}`));
   }

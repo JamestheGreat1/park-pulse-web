@@ -51,11 +51,14 @@ module.exports = async function visualChecks(browser) {
   };
   const sizes = [[320,568],[360,760],[390,844],[430,932],[540,740],[688,920],
     [768,1024],[844,390],[928,860],[960,810],[1024,768],[1280,720],[1920,1080],[390,844,1.5],[320,720,2]];
-  for (const [theme,glass] of [["dark","liquid"],["light","frosted"]]) {
+  for (const [theme,glass] of [["dark","liquid"],["light","frosted"],["oled","liquid"]]) {
     await click("#nav-settings");
     await page.locator("#themeSelect").focus();
     await page.selectOption("#themeSelect",theme);
     assert(await focused("#themeSelect"));
+    if (theme === "oled") {
+      assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).backgroundColor),"rgb(0, 0, 0)");
+    }
     await click('[data-glass-style="'+glass+'"]');
     await click(".diagnostics-details summary");
     for (const view of ["settings","watching","resorts","explore"]) {
@@ -75,10 +78,13 @@ module.exports = async function visualChecks(browser) {
   await page.fill("#rideSearch","");
   await click("[data-next-up-another]");
   assert(await focused("[data-next-up-another]"));
-  for (const id of [5,7,8,6]) {
+  for (const [id,photo] of [[5,"epcot"],[7,"hollywood-studios"],[8,"animal-kingdom"],[6,"magic-kingdom"]]) {
     const selector='[data-park="'+id+'"]';
     await click(selector);
     assert(await focused(selector));
+    const img = page.locator(".dashboard-overview .park-photo img");
+    await img.evaluate(el=>el.decode());
+    assert.equal(await img.getAttribute("src"),"./assets/parks/"+photo+".jpg");
     await checkLayout(320,640);
   }
   await click(".ride-main");

@@ -181,6 +181,9 @@ const { chromium } = require(require.resolve('playwright', { paths: [process.env
       'Missing cached stylesheet');
     assert(cached.some(url => url.endsWith(`/manifest.webmanifest?v=${version}`)), 'Missing exact manifest request');
     assert(cached.some(url => url.endsWith('/version.json')), 'Missing cached version manifest');
+    for (const photo of ['magic-kingdom','epcot','hollywood-studios','animal-kingdom']) {
+      assert(cached.some(url => url.endsWith('/assets/parks/'+photo+'.jpg')), 'Missing cached photo: '+photo);
+    }
     await context.setOffline(true);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#view-explore [data-open-ride]', { timeout: 5000 });
@@ -196,6 +199,7 @@ const { chromium } = require(require.resolve('playwright', { paths: [process.env
     assert.equal(await page.locator('#view-explore [data-park="5"]').getAttribute('aria-pressed'), 'true');
     assert.equal(await page.locator('#nav-resorts').count(), 1);
     assert.match(await page.locator('#networkBanner').textContent(), /offline/i);
+    await page.locator('.dashboard-overview .park-photo img').evaluate(img => img.decode());
     // Deep link from another WDW park must select its destination before showing
     // the ride, despite the last-saved resort/park and offline cache.
     await context.setOffline(false);

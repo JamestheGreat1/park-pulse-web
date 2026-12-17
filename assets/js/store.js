@@ -62,7 +62,7 @@ export class Store extends EventTarget {
     this.state = { ...defaults, ...saved };
     delete this.state.mustDo;
     if (typeof this.state.query !== "string") this.state.query = "";
-    if (!["system", "dark", "light"].includes(this.state.theme)) this.state.theme = "system";
+    if (!["system", "dark", "oled", "light"].includes(this.state.theme)) this.state.theme = "system";
     // Dashboard options are presentation-only. Preserve existing watch IDs and settings.
     const savedDashboard = saved.dashboard && typeof saved.dashboard === "object" && !Array.isArray(saved.dashboard)
       ? saved.dashboard : {};

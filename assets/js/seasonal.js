@@ -40,7 +40,7 @@ export function glassStyleSetting() {
   const saved = safeGet(GLASS_STYLE_KEY, "");
   if (saved === "frosted" || saved === "liquid") return saved;
   const legacy = safeGet(LEGACY_PREVIEW_SURFACE_KEY, "");
-  const migrated = legacy === "liquid" ? "liquid" : "frosted";
+  const migrated = legacy === "neutral" ? "frosted" : "liquid";
   safeSet(GLASS_STYLE_KEY, migrated);
   return migrated;
 }

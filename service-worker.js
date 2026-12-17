@@ -5,9 +5,14 @@ const SHELL = ["./", "./index.html", `./manifest.webmanifest?v=${VERSION}`, "./v
   `./assets/css/app.css?v=${VERSION}`,
   ...["icon-192", "icon-512", "apple-touch-icon"].map(name => `./assets/icons/${name}.png?v=${VERSION}`)
 ];
-self.addEventListener("install", event => event.waitUntil(
-  caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL.map(url => new Request(url, { cache: "reload" }))))
-));
+const PARK_PHOTOS = ["magic-kingdom", "epcot", "hollywood-studios", "animal-kingdom"]
+  .map(name => `./assets/parks/${name}.jpg`);
+self.addEventListener("install", event => event.waitUntil((async () => {
+  const cache = await caches.open(CACHE_NAME);
+  await cache.addAll(SHELL.map(url => new Request(url, { cache: "reload" })));
+  // Photos are optional. A failed image must never prevent an app update.
+  await Promise.allSettled(PARK_PHOTOS.map(path => cache.add(path)));
+})()));
 self.addEventListener("message", event => {
   if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
 });
@@ -45,10 +50,10 @@ self.addEventListener("fetch", event => {
     const cached = await cache.match(event.request);
     if (cached) return cached;
     const response = await fetch(event.request);
-    // Only the versioned shell belongs in this cache. Never let an
+    // Only shell assets and known park photography belong in this cache. Never let an
     // optional cache write turn a successful network response into an error.
     if (response.ok && response.type !== "opaque" &&
-        SHELL.some(path => new URL(path, self.registration.scope).href === url.href)) {
+        [...SHELL, ...PARK_PHOTOS].some(path => new URL(path, self.registration.scope).href === url.href)) {
       await cache.put(event.request, response.clone()).catch(() => {});
     }
     return response;

@@ -291,7 +291,19 @@ function landmark(id) {
   </g>`;
 }
 
+// Shared by Explore and the WDW destination card. The image files stay
+// unchanged across screen sizes. CSS anchors each landmark independently.
+const parkPhotos = {
+  5: "./assets/parks/epcot.jpg", 6: "./assets/parks/magic-kingdom.jpg",
+  7: "./assets/parks/hollywood-studios.jpg", 8: "./assets/parks/animal-kingdom.jpg"
+};
 function parkScene(id, key = "overview") {
+  const photo = parkPhotos[id];
+  if (photo) {
+    return `<span class="skyline park-photo" aria-hidden="true" data-photo="${id}" style="--photo:url('${photo}')">
+      <img src="${photo}" decoding="async" alt="" fetchpriority="${key === "overview" ? "high" : "low"}">
+    </span>`;
+  }
   const colors = {
     5: ["#25256a","#7469d9","#f8b7bd"], 6: ["#103d86","#3d92ee","#ffccaf"],
     7: ["#46215f","#a34e88","#ffb87e"], 8: ["#074551","#339494","#f8db91"],
@@ -875,12 +887,15 @@ function watchForServiceWorkerUpdate(registration) {
 function setTheme(systemChanged = false) {
   const state = store.snapshot;
   const root = document.documentElement;
-  const nextTheme = state.theme;
+  const oled = state.theme === "oled";
+  const nextTheme = oled ? "dark" : state.theme;
   const nextAccent = state.accent || "blue";
   const visualColorChanged =
+    root.dataset.oled !== String(oled) ||
     root.dataset.theme !== nextTheme ||
     root.dataset.accent !== nextAccent;
 
+  root.dataset.oled = String(oled);
   root.dataset.theme = nextTheme;
   root.dataset.accent = nextAccent;
 
@@ -1408,7 +1423,7 @@ function renderSettings() {
     </section>
     <div class="settings-section-title" role="heading" aria-level="3">Customization</div>
     <section class="settings-group liquid-glass">
-      <label class="setting-row"><div><strong>Appearance</strong><small>Follow your system, or pick light or dark yourself.</small></div><select id="themeSelect"><option value="system" ${state.theme === "system" ? "selected" : ""}>System</option><option value="dark" ${state.theme === "dark" ? "selected" : ""}>Dark</option><option value="light" ${state.theme === "light" ? "selected" : ""}>Light</option></select></label>
+      <label class="setting-row"><div><strong>Appearance</strong><small>True black keeps the canvas black behind the glass.</small></div><select id="themeSelect"><option value="system" ${state.theme === "system" ? "selected" : ""}>System</option><option value="dark" ${state.theme === "dark" ? "selected" : ""}>Dark</option><option value="oled" ${state.theme === "oled" ? "selected" : ""}>True black</option><option value="light" ${state.theme === "light" ? "selected" : ""}>Light</option></select></label>
       <div class="setting-row accent-setting"><div><strong>Accent color</strong><small>Choose a highlight color for controls and charts.</small></div><div class="accent-picker" role="group" aria-label="Accent color">${ACCENTS.map((accent) => `<button type="button" class="accent-swatch accent-${accent.id} ${state.accent === accent.id ? "active" : ""}" data-accent-choice="${accent.id}" aria-label="${accent.label}" aria-pressed="${state.accent === accent.id}"><span></span></button>`).join("")}</div></div>
       <div class="setting-row glass-style-setting"><div><strong>Glass style</strong><small>Choose a softer frosted look or the clearer refractive Liquid Glass effect.</small></div><div class="glass-style-picker" role="group" aria-label="Glass style"><button type="button" data-glass-style="frosted" aria-pressed="${glassStyleSetting() === "frosted"}" class="${glassStyleSetting() === "frosted" ? "active" : ""}">Frosted</button><button type="button" data-glass-style="liquid" aria-pressed="${glassStyleSetting() === "liquid"}" class="${glassStyleSetting() === "liquid" ? "active" : ""}">Liquid</button></div></div>
       <label class="setting-row local-time-setting"><div><strong>Use my local time</strong><small>Show park hours, event times, and history labels in this device’s time zone. Turn off to use each park’s local time.</small></div><span class="setting-switch"><input id="localTimeToggle" type="checkbox" ${state.useLocalTime ? "checked" : ""} aria-label="Use my local time"><span class="switch"></span></span></label>

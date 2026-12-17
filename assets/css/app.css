@@ -85,10 +85,6 @@ select { background:var(--well); padding:0 .75rem; max-width:100%; font-size:1re
   border:1px solid color-mix(in srgb,var(--line) 80%,transparent);
   border-radius:22px; box-shadow:var(--shadow);
 }
-:root[data-preview-surface="liquid"] :is(.liquid-glass,.glass-control) {
-  background:linear-gradient(115deg, #ffffff14, transparent 38%),color-mix(in srgb,var(--paper) 79%,transparent);
-  box-shadow:inset 0 1px 1px #ffffff45,var(--shadow);
-}
 :root.glass-color-snap:is([data-preview-surface="liquid"],[data-preview-surface="neutral"]) .settings-group { transition:none }
 .app-shell { position:relative; z-index:1; min-height:100dvh; padding-bottom:calc(6rem + var(--bottom)) }
 .shell-width { width:min(74rem, calc(100% - 2 * var(--gutter))); margin-inline:auto }
@@ -527,6 +523,169 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
   .overview-details { max-width:60%; gap:4px }
   .dashboard-overview-head .skyline::after { background:linear-gradient(90deg,#081838a6,#08183875 56%,transparent 76%) }
   .dashboard-pick-ride { gap:5px }
+}
+
+/* Black canvas is independent of the saved glass material and accent. */
+:root[data-oled="true"] {
+  --canvas:#000; --paper:#151518; --well:#242428; --line:#36363b;
+  --ink:#fafafa; --muted:#c0c2cb; --shadow:inset 0 1px 0 #ffffff0d;
+}
+:root[data-oled="true"] body::before,
+:root[data-oled="true"] .seasonal-layer::before,
+:root[data-oled="true"] .seasonal-layer::after { display:none }
+:root[data-oled="true"].season-active .seasonal-layer { background:none; opacity:.3 }
+
+/* A soft extension of the same photo fills the title side. Position the sharp
+   original by its landmark, independent of how tall the metrics get. */
+#view-explore .dashboard-overview:has(.park-photo) {
+  position:relative; isolation:isolate; background:#142139; border-radius:26px;
+  box-shadow:0 0 0 1px #ffffff30, inset 0 1px 1px #ffffff4d;
+}
+.dashboard-overview-head:has(.park-photo) {
+  position:static; isolation:auto; min-height:clamp(154px,19vw,204px);
+  padding:14px 5% 16px; justify-content:center; gap:8px;
+}
+.park-photo {
+  background:linear-gradient(110deg,#0a1427,#213656);
+  container-type:size;
+  --anchor:34%;
+}
+.park-photo::before {
+  content:""; position:absolute; inset:-25px;
+  background:var(--photo) center 45% / cover; filter:blur(21px) saturate(1.35);
+}
+.park-photo img {
+  position:absolute; top:var(--anchor); right:var(--offset); width:var(--width);
+  max-width:var(--limit);
+  height:auto; transform:translateY(var(--focus));
+  --fade:linear-gradient(90deg,transparent,#000 30%),linear-gradient(0deg,transparent,#000 9%,#000 91%,transparent);
+  -webkit-mask-image:var(--fade); -webkit-mask-composite:source-in;
+  mask-image:var(--fade); mask-composite:intersect;
+}
+/* Limit the zoom by the height of the card on wide, short screens. */
+.park-photo[data-photo="6"] { --width:96%; --limit:185cqh; --focus:-46%; --offset:-22%; --anchor:35% }
+.park-photo[data-photo="5"] { --width:56%; --limit:93cqh; --focus:-46%; --offset:-1% }
+.park-photo[data-photo="7"] { --width:76%; --limit:146cqh; --focus:-37%; --offset:-10% }
+.park-photo[data-photo="8"] { --width:69%; --limit:108cqh; --focus:-48%; --offset:-9% }
+.dashboard-overview-head .skyline.park-photo::after {
+  background:linear-gradient(90deg,#040b1bd9 0%,#04091697 34%,#02071750 51%,transparent 73%),
+             linear-gradient(0deg,#05091480,transparent 44%);
+}
+.dashboard-overview-head:has(.park-photo) h2 {
+  font-size:clamp(1.75rem, 3vw, 2.35rem); max-width:56%; text-shadow:0 1px 8px #0007;
+}
+.dashboard-overview-head:has(.park-photo) .overview-details {
+  margin:0; gap:7px; max-width:66%; text-shadow:0 1px 4px #000;
+}
+.dashboard-overview-head:has(.park-photo) .resort-switch {
+  color:white; padding:0 11px; border-radius:24px; font-size:.8rem;
+  background:#080e1c70; border:1px solid #ffffff4d;
+  box-shadow:inset 0 1px 1px #ffffff26;
+}
+.dashboard-overview:has(.park-photo) :is(.dashboard-condition-slot,.park-events:not(:empty)) {
+  margin:0 9px 9px; border-radius:19px; color:white; background:#0b1224e8;
+  --ink:white; --muted:#f3f5fb; --line:#ffffff38; --good:#91ffda; --warn:#ffdb9b; --accent:#a8d8ff;
+  border:1px solid #ffffff40;
+}
+.dashboard-overview:has(.park-photo) .dashboard-metrics { padding-block:14px }
+.dashboard-overview:has(.park-photo) .park-event { padding:9px }
+.dashboard-overview:has(.park-photo) .park-status-pill { background:#0006; border:1px solid #ffffff36 }
+.resort-card-mark .skyline.park-photo::before { background:var(--photo) center / cover }
+.resort-card-mark .park-photo img {
+  --anchor:50%; --width:100%; --offset:0%; max-width:none;
+  mask-image:none; -webkit-mask-image:none;
+}
+.resort-card-mark .skyline.park-photo::after { background:linear-gradient(0deg,#0004,transparent 55%) }
+@media (max-width:42rem) {
+  .dashboard-overview-head:has(.park-photo) { padding:9px 15px 13px; gap:6px }
+  .dashboard-compact .dashboard-overview:has(.park-photo) .dashboard-metrics { padding-block:10px }
+  .dashboard-overview:has(.park-photo) .dashboard-stat { padding-inline:3px }
+  .dashboard-overview-head:has(.park-photo) .overview-details { font-size:.75rem }
+}
+@media (min-width:30rem) and (max-width:57.999rem) {
+  .dashboard-overview-head:has(.park-photo) { min-height:clamp(160px,32vw,240px) }
+}
+@container (max-width:17em) {
+  .dashboard-overview-head:has(.park-photo) h2,
+  .dashboard-overview-head:has(.park-photo) .overview-details { max-width:100% }
+  .dashboard-overview-head:has(.park-photo) h2 { font-size:1.25rem }
+}
+
+/* Liquid: luminous edges over translucent material. Restrict live backdrop
+   sampling to the controls and overlays, never the entire scrolling grid. */
+:root[data-preview-surface="liquid"] {
+  --rim:inset 0 1px 1px #ffffff40, inset 1px 0 1px #ffffff0d,
+        inset 0 -1px 1px #ffffff14, 0 6px 18px #00000014;
+  --sheen:linear-gradient(135deg,#ffffff17 0%,transparent 33%,transparent 74%,#ffffff08);
+  --edge:color-mix(in srgb,var(--ink) 21%,transparent);
+  --tint:color-mix(in srgb,var(--accent) 18%,var(--paper));
+}
+:root[data-preview-surface="liquid"] :is(.liquid-glass,.glass-control,.park-strip) {
+  background:var(--sheen),color-mix(in srgb,var(--paper) 78%,transparent);
+  border:1px solid var(--edge); box-shadow:var(--rim);
+}
+:root[data-preview-surface="liquid"] .resort-card.selected { border-color:var(--accent) }
+:root[data-preview-surface="liquid"] .ride-card {
+  box-shadow:inset 0 1px 1px #ffffff26, inset 0 -1px 1px #ffffff09;
+  border-color:color-mix(in srgb,var(--ink) 15%,transparent);
+}
+:root[data-preview-surface="liquid"] .bottom-nav {
+  border-radius:36px; padding:6px;
+  background:var(--sheen),color-mix(in srgb,var(--paper) 72%,transparent);
+  box-shadow:var(--rim), 0 9px 30px #0003;
+}
+:root[data-preview-surface="liquid"] .bottom-nav::before {
+  inset:6px auto 6px 6px; width:calc((100% - 18px) / 4);
+}
+:root[data-preview-surface="liquid"] .bottom-nav::before,
+:root[data-preview-surface="liquid"] :is(.park-chip,.filter-button,.glass-style-picker button).active {
+  background:linear-gradient(145deg,#ffffff26,transparent 45%,#ffffff0d),var(--tint);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 55%,transparent),
+             inset 0 1px 2px #ffffff80, inset 0 -2px 5px #ffffff12,0 2px 8px #0002;
+}
+:root[data-preview-surface="liquid"] .park-strip { border-radius:28px }
+:root[data-preview-surface="liquid"] :is(.nav-item,.park-chip) { border-radius:28px }
+:root[data-preview-surface="liquid"] :is(.search,.filter-button:not(.active),.toolbar select,.sheet-action,.sheet-close) {
+  box-shadow:inset 0 1px 1px #ffffff1c, inset 0 0 0 1px #8993ab29;
+  background:color-mix(in srgb,var(--well) 78%,transparent);
+}
+:root[data-preview-surface="liquid"] #view-explore[data-park-mood="magic"] { --reflection:#609fe4 }
+:root[data-preview-surface="liquid"] #view-explore[data-park-mood="epcot"] { --reflection:#8ebee7 }
+:root[data-preview-surface="liquid"] #view-explore[data-park-mood="studios"] { --reflection:#df947e }
+:root[data-preview-surface="liquid"] #view-explore[data-park-mood="animal"] { --reflection:#6cb781 }
+:root[data-preview-surface="liquid"] :is(.dashboard-pick,.park-strip) {
+  background:radial-gradient(ellipse at 7% 0%,color-mix(in srgb,var(--reflection,var(--accent)) 21%,transparent),transparent 80%),
+             var(--sheen),color-mix(in srgb,var(--paper) 84%,transparent);
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  :root[data-preview-surface="liquid"] :is(.bottom-nav,.resort-switch,.icon-button,.park-strip),
+  :root[data-preview-surface="liquid"] .dashboard-overview:has(.park-photo) .dashboard-condition-slot {
+    -webkit-backdrop-filter:blur(22px) saturate(175%);
+    backdrop-filter:blur(22px) saturate(175%);
+  }
+  :root[data-preview-surface="liquid"] .dashboard-overview:has(.park-photo) .dashboard-condition-slot {
+    background:var(--sheen),linear-gradient(155deg,#070b178f,#070b17af);
+    border-color:#ffffff57; box-shadow:var(--rim);
+  }
+  :root[data-preview-surface="liquid"] :is(#rideSheet,#installHelpSheet) {
+    background:var(--sheen),color-mix(in srgb,var(--paper) 85%,transparent);
+    border-color:var(--edge); box-shadow:var(--rim),0 16px 80px #0004;
+    -webkit-backdrop-filter:blur(34px) saturate(165%); backdrop-filter:blur(34px) saturate(165%);
+  }
+}
+@media (prefers-contrast:more),(prefers-reduced-transparency:reduce) {
+  :root[data-preview-surface] body #app :is(.liquid-glass,.glass-control,.park-strip),
+  :root[data-preview-surface] body :is(#rideSheet,#installHelpSheet) {
+    background:var(--paper); backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  :root[data-preview-surface] #view-explore .dashboard-overview:has(.park-photo) .dashboard-condition-slot {
+    background:#0b1224; backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  .dashboard-overview-head .skyline.park-photo::after { background:#000b }
+}
+@media (forced-colors:active) {
+  .dashboard-overview-head:has(.park-photo) { color:CanvasText }
+  .dashboard-overview:has(.park-photo) .dashboard-condition-slot { color:CanvasText }
 }
 
 /* Seasonal backgrounds

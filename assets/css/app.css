@@ -173,8 +173,7 @@ select { background:var(--well); padding:0 .75rem; max-width:100%; font-size:1re
 .dashboard-overview-stack { gap:10px }
 #view-explore .dashboard-overview { overflow:hidden; border:0; box-shadow:var(--shadow),0 0 0 1px var(--line) }
 .dashboard-overview-head { position:relative; isolation:isolate; padding:6px var(--inset) 18px; color:white; min-height:142px; display:flex; flex-direction:column; justify-content:center; align-items:start }
-.skyline { position:absolute; z-index:-1; inset:0; background:var(--sky-base); overflow:hidden }
-.panorama { position:absolute; right:0; bottom:0; width:auto; height:100%; max-width:68%; stroke:none; mask-image:linear-gradient(90deg,transparent,#000 53%) }
+.skyline { position:absolute; z-index:-1; inset:0; background:var(--shade); overflow:hidden }
 .skyline::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,#08183894,#08183850 52%,transparent 76%) }
 .dashboard-overview-head h2 { font-size:clamp(1.56rem, 5vw, 2.12rem); max-width:70%; text-shadow:0 1px 5px #0919417a; line-height:1.08 }
 .resort-switch { color:#e3efff; font-size:.86rem; gap:5px; border-radius:8px; max-width:74%; text-align:left }
@@ -384,9 +383,12 @@ select { background:var(--well); padding:0 .75rem; max-width:100%; font-size:1re
 .page-heading h2 { font-size:clamp(1.85rem,4.5vw,2.5rem); margin-bottom:8px }
 #view-settings,#view-resorts,#view-watching { max-width:54rem; margin:auto }
 #view-settings { max-width:45rem }
+.resort-list { --cover-height:clamp(155px,40cqw,245px) }
+@media (min-width:43rem) {
+  .resort-list { --cover-height:clamp(155px,20cqw,245px) }
+}
 .resort-card { display:grid; grid-template-columns:1fr auto; overflow:hidden; text-align:left; align-items:center }
-.resort-card-mark { grid-column:1/-1; position:relative; isolation:isolate; height:155px }
-.resort-card-mark .panorama { max-width:100% }
+.resort-card-mark { grid-column:1/-1; position:relative; isolation:isolate; height:var(--cover-height) }
 .resort-card-mark .skyline::before { content:""; position:absolute; inset:0; background:radial-gradient(ellipse at bottom left,#8cc9ff80,transparent 65%) }
 .resort-card-copy { padding:20px 6px 20px var(--inset); display:grid; gap:4px; font-size:.93rem; font-weight:450; color:var(--muted) }
 .resort-card-copy strong { font-size:1.2rem; color:var(--ink); line-height:1.18; letter-spacing:-.03em }
@@ -394,7 +396,7 @@ select { background:var(--well); padding:0 .75rem; max-width:100%; font-size:1re
 .resort-card-status svg { width:16px }
 .resort-card-status.selected { font-weight:700 }
 .resort-card.selected { position:relative; border-color:var(--accent) }
-.resort-card.selected::after { content:""; position:absolute; inset:155px auto 0 0; width:4px; background:var(--accent) }
+.resort-card.selected::after { content:""; position:absolute; inset:var(--cover-height) auto 0 0; width:4px; background:var(--accent) }
 .resort-card-status.selected { background:color-mix(in srgb,var(--accent) 10%,var(--paper)); border-radius:12px; padding:5px 9px }
 .resort-card:focus-visible { outline:3px solid var(--ink); outline-offset:4px }
 .resort-card.unavailable { color:var(--muted) }
@@ -512,7 +514,6 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
   .nav-item { font-size:clamp(12px,4.1cqw,.73rem) }
   .dashboard-overview-head :is(h2,.resort-switch,.overview-details),
   .dashboard-overview-head:has(.overview-unknown) .overview-details { max-width:100% }
-  .dashboard-overview-head .panorama { opacity:.24 }
   .dashboard-overview-head h2 { font-size:1.25rem }
   .page-heading h2 { font-size:1.55rem }
   .dashboard-metrics { grid-auto-flow:row; gap:10px; padding-inline:14px }
@@ -590,6 +591,12 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
 .park-photo[data-photo="5"] { --width:56%; --limit:93cqh; --focus:-46%; --offset:-1% }
 .park-photo[data-photo="7"] { --width:76%; --limit:146cqh; --focus:-37%; --offset:-10% }
 .park-photo[data-photo="8"] { --width:69%; --limit:108cqh; --focus:-48%; --offset:-9% }
+.park-photo[data-photo="16"] { --width:81%; --limit:145cqh; --focus:-49%; --offset:-16% }
+.park-photo[data-photo="17"] { --width:83%; --limit:125cqh; --focus:-41%; --offset:-4% }
+/* Keep the Disneyland shot's letterbox bars out of tall accessibility layouts. */
+.park-photo[data-photo="16"] img {
+  --fade:linear-gradient(90deg,transparent,#000 30%),linear-gradient(0deg,transparent 10%,#000 19% 81%,transparent 90%);
+}
 .dashboard-overview-head .skyline.park-photo::after {
   background:linear-gradient(90deg,color-mix(in srgb,var(--shade) 94%,transparent),#0409169c 38%,#02071750 51%,transparent 73%),
              linear-gradient(0deg,#05091480,transparent 44%);
@@ -618,6 +625,7 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
   --anchor:50%; --width:100%; --offset:0%; max-width:none;
   mask-image:none; -webkit-mask-image:none;
 }
+.resort-card-mark .park-photo[data-photo="16"] img { --anchor:10%; --focus:-41% }
 .resort-card-mark .skyline.park-photo::after { background:linear-gradient(0deg,#0004,transparent 55%) }
 @media (max-width:42rem) {
   .dashboard-overview-head:has(.park-photo) { padding:9px 15px 13px; gap:6px }
@@ -634,57 +642,103 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
   .dashboard-overview-head:has(.park-photo) h2 { font-size:1.25rem }
 }
 
-/* Liquid: luminous edges over translucent material. Restrict live backdrop
-   sampling to the controls and overlays, never the entire scrolling grid. */
+/* Liquid glass. Reflections are painted on the surface. Only floating controls
+   and the photo overlay need to sample moving content behind them. */
 :root[data-preview-surface="liquid"] {
-  --rim:inset 0 1px 1px #ffffff40, inset 1px 0 1px #ffffff0d,
-        inset 0 -1px 1px #ffffff14, 0 6px 18px #00000014;
-  --sheen:linear-gradient(135deg,#ffffff17 0%,transparent 33%,transparent 74%,#ffffff08);
+  --rim:inset 0 1px 1px #ffffff52,inset 1px 0 2px #ffffff12,
+        inset 0 -1px 2px #ffffff1a,0 6px 20px #03060e14;
+  --sheen:radial-gradient(ellipse 82% 65% at 10% -13%,#ffffff30,transparent 80%),
+          linear-gradient(132deg,#ffffff0c,transparent 36% 73%,#ffffff08);
+  --lens:radial-gradient(ellipse 78% 68% at 27% -15%,#ffffff58,transparent 80%),
+         radial-gradient(ellipse 68% 52% at 76% 116%,color-mix(in srgb,var(--night) 35%,transparent),transparent),
+         linear-gradient(115deg,#ffffff14,transparent 27% 70%,#ffffff0e);
+  --bevel:inset 0 1px 2px #ffffff5c,inset 1px 0 3px #ffffff24,
+          inset 0 -2px 4px #ffffff24,inset 0 0 0 1px #ffffff14,0 4px 14px #0002;
+  --glint:linear-gradient(143deg,#fff 0%,#ffffff86 10%,transparent 32% 61%,#ffffff75 89%,#fff);
+  --edge:color-mix(in srgb,var(--hue) 34%,#ffffff33);
 }
 :root[data-preview-surface="liquid"] :is(.liquid-glass,.glass-control,.park-strip) {
-  background:var(--reflection),var(--sheen),color-mix(in srgb,var(--paper) 78%,transparent);
+  background:var(--reflection),var(--sheen),color-mix(in srgb,var(--paper) 70%,transparent);
   border:1px solid var(--edge); box-shadow:var(--rim);
 }
 :root[data-preview-surface="liquid"] .resort-card.selected { border-color:var(--accent) }
 :root[data-preview-surface="liquid"] .ride-card {
-  box-shadow:inset 0 1px 1px #ffffff26, inset 0 -1px 1px #ffffff09;
-  border-color:var(--edge);
+  --reflection:linear-gradient(116deg,color-mix(in srgb,var(--hue) 15%,transparent),transparent 56%),
+               radial-gradient(ellipse at 105% 110%,color-mix(in srgb,var(--hue) 12%,transparent),transparent 55%);
 }
-:root[data-preview-surface="liquid"] .bottom-nav {
-  border-radius:36px; --pad:6px;
-  background:var(--reflection),var(--sheen),color-mix(in srgb,var(--paper) 72%,transparent);
-  box-shadow:var(--rim), 0 9px 30px #0003;
+:root[data-preview-surface="liquid"] .bottom-nav { border-radius:36px; --pad:6px }
+:root[data-preview-surface="liquid"] :is(.bottom-nav,.park-strip,.icon-button) {
+  background:var(--lens),var(--reflection),color-mix(in srgb,var(--paper) 84%,transparent);
+  box-shadow:var(--bevel),0 8px 24px #0002;
 }
 :root[data-preview-surface="liquid"] .bottom-nav::before,
 :root[data-preview-surface="liquid"] :is(.park-chip,.filter-button,.glass-style-picker button).active {
-  background:linear-gradient(145deg,#ffffff26,transparent 45%,#ffffff0d),var(--tint);
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 55%,transparent),
-             inset 0 1px 2px #ffffff80, inset 0 -2px 5px #ffffff12,0 2px 8px #0002;
+  background:var(--lens),var(--tint);
+  box-shadow:inset 0 1px 1px #ffffffcf,inset 0 0 0 1px color-mix(in srgb,var(--accent) 64%,transparent),
+             inset 1px 0 4px #ffffff45,inset 0 -2px 4px #ffffff38,0 2px 7px #03071733;
 }
 :root[data-preview-surface="liquid"] .park-strip { border-radius:28px }
 :root[data-preview-surface="liquid"] :is(.nav-item,.park-chip) { border-radius:28px }
 :root[data-preview-surface="liquid"] :is(.search,.filter-button:not(.active),.toolbar select,.sheet-action,.sheet-close) {
-  box-shadow:inset 0 1px 1px #ffffff1c, inset 0 0 0 1px #8993ab29;
-  background:color-mix(in srgb,var(--well) 78%,transparent);
+  box-shadow:inset 0 1px 1px #ffffff38,inset 0 0 0 1px #8993ab33,inset 0 -1px 2px #fff1;
+  background:linear-gradient(155deg,#ffffff12,transparent 58%),color-mix(in srgb,var(--well) 67%,transparent);
 }
-/* The selected accent follows the user across resorts and parks. */
+:root[data-preview-surface="liquid"] :is(.dashboard-overview-head:has(.park-photo) .resort-switch,.dashboard-overview:has(.park-photo) .dashboard-condition-slot) {
+  box-shadow:var(--bevel); border-color:#ffffff45;
+  text-shadow:0 1px 3px #0008;
+}
 .dashboard-pick,.park-strip {
-  --reflection:radial-gradient(ellipse at 0 0,color-mix(in srgb,var(--hue) 20%,transparent),transparent 77%);
+  --reflection:radial-gradient(ellipse at 0 0,color-mix(in srgb,var(--hue) 21%,transparent),transparent 77%);
+}
+
+/* Catch light at opposite corners. The mask cuts out the center so no white
+   gradient sits over labels or photos. Keep the dock's sliding ::before free. */
+@supports (mask-composite:exclude) or (-webkit-mask-composite:xor) {
+  :root[data-preview-surface="liquid"] :is(.park-strip,.icon-button,.resort-switch,
+    .dashboard-overview:has(.park-photo) .dashboard-condition-slot,.dashboard-pick,.toolbar,
+    .watch-card,.settings-group,.dashboard-watches) { position:relative }
+  :root[data-preview-surface="liquid"] :is(.bottom-nav,.park-strip,.icon-button,.resort-switch,
+    .dashboard-overview:has(.park-photo) .dashboard-condition-slot,.dashboard-pick,.toolbar,
+    .watch-card,.settings-group,.dashboard-watches,.ride-card)::after {
+    content:""; position:absolute; pointer-events:none; inset:-1px; border-radius:inherit;
+    padding:1px; background:var(--glint);
+    -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor;
+    mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    mask-composite:exclude;
+  }
+  :root[data-preview-surface="liquid"] :is(.ride-card,.watch-card,.settings-group,.toolbar,.dashboard-watches)::after {
+    opacity:.52;
+  }
 }
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
   :root[data-preview-surface="liquid"] :is(.bottom-nav,.resort-switch,.icon-button,.park-strip),
   :root[data-preview-surface="liquid"] .dashboard-overview:has(.park-photo) .dashboard-condition-slot {
-    -webkit-backdrop-filter:blur(22px) saturate(175%);
-    backdrop-filter:blur(22px) saturate(175%);
+    -webkit-backdrop-filter:blur(16px) saturate(190%);
+    backdrop-filter:blur(16px) saturate(190%);
+  }
+  :root[data-preview-surface="liquid"] .bottom-nav {
+    background:var(--lens),var(--reflection),color-mix(in srgb,var(--paper) 59%,transparent);
+  }
+  :root[data-preview-surface="liquid"] .dashboard-overview-head:has(.park-photo) .resort-switch {
+    background:var(--lens),color-mix(in srgb,var(--shade) 70%,transparent);
   }
   :root[data-preview-surface="liquid"] .dashboard-overview:has(.park-photo) .dashboard-condition-slot {
-    background:var(--sheen),linear-gradient(155deg,color-mix(in srgb,var(--shade) 79%,transparent),#050710be);
-    border-color:#ffffff57; box-shadow:var(--rim);
+    background:var(--lens),linear-gradient(145deg,color-mix(in srgb,var(--shade) 64%,transparent),#04081198);
   }
   :root[data-preview-surface="liquid"] :is(#rideSheet,#installHelpSheet) {
-    background:var(--reflection),var(--sheen),color-mix(in srgb,var(--paper) 85%,transparent);
-    border-color:var(--edge); box-shadow:var(--rim),0 16px 80px #0004;
-    -webkit-backdrop-filter:blur(34px) saturate(165%); backdrop-filter:blur(34px) saturate(165%);
+    background:var(--reflection),var(--sheen),color-mix(in srgb,var(--paper) 74%,transparent);
+    border-color:var(--edge); box-shadow:var(--bevel),0 16px 80px #0004;
+    -webkit-backdrop-filter:blur(30px) saturate(180%); backdrop-filter:blur(30px) saturate(180%);
+  }
+}
+@media (max-width:59.999rem) {
+  /* Ease the scrolling content into the dock so labels stay legible even
+     when a browser skips backdrop blur during a fast scroll. */
+  :root[data-preview-surface="liquid"] .topbar::before {
+    content:""; position:fixed; pointer-events:none; z-index:7;
+    inset:auto 0 0; height:calc(6.5rem + var(--bottom));
+    background:linear-gradient(transparent,color-mix(in srgb,var(--canvas) 67%,transparent) 53%,var(--canvas));
   }
 }
 @media (prefers-contrast:more),(prefers-reduced-transparency:reduce) {
@@ -695,8 +749,13 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
   :root[data-preview-surface] #view-explore .dashboard-overview:has(.park-photo) .dashboard-condition-slot {
     background:#0b1224; backdrop-filter:none; -webkit-backdrop-filter:none;
   }
+  :root[data-preview-surface] #app :is(.liquid-glass,.glass-control,.park-strip,.resort-switch,.dashboard-condition-slot)::after { background-image:none }
+  :root[data-preview-surface] .bottom-nav::before,
+  :root[data-preview-surface] #app :is(.filter-button,.park-chip,.glass-style-picker button).active {
+    background:var(--tint); box-shadow:inset 0 0 0 2px var(--accent);
+  }
   .dashboard-overview-head .skyline.park-photo::after { background:#000b }
-  :root[data-preview-surface] .dashboard-overview-head .resort-switch { background:#080c14; backdrop-filter:none; -webkit-backdrop-filter:none }
+  :root[data-preview-surface] #view-explore .resort-switch { background:#080c14; backdrop-filter:none; -webkit-backdrop-filter:none }
 }
 @media (forced-colors:active) {
   .dashboard-overview-head:has(.park-photo) { color:CanvasText }

@@ -101,6 +101,20 @@ module.exports = async function visualChecks(browser) {
     assert.equal(await img.getAttribute("src"),"./assets/parks/"+photo+".jpg");
     await checkLayout(320,640);
   }
+  // Enhanced glass should never add live backdrop sampling to the ride grid.
+  const surface = (selector,part=null) => page.locator(selector).first().evaluate((el,part)=>{
+    const css = getComputedStyle(el,part);
+    return [css.backdropFilter,css.backgroundImage];
+  },part);
+  assert.equal((await surface(".ride-card"))[0],"none");
+  assert.match((await surface(".dashboard-condition-slot"))[0],/blur/);
+  assert.match((await surface(".bottom-nav","::after"))[1],/gradient/);
+  await page.emulateMedia({contrast:"more",reducedMotion:"reduce"});
+  for (const panel of [".bottom-nav",".park-strip",".dashboard-condition-slot",".ride-card",".resort-switch"]) {
+    assert.deepEqual(await surface(panel),["none","none"],panel);
+    assert.equal((await surface(panel,"::after"))[1],"none",panel);
+  }
+  await page.emulateMedia({contrast:"no-preference",reducedMotion:"reduce"});
   await click(".ride-main");
   await page.waitForFunction(()=>document.activeElement.hasAttribute("data-close-sheet"));
   assert(await page.locator("#app").evaluate(el=>el.inert));

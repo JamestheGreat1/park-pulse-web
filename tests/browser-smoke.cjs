@@ -181,7 +181,7 @@ const { chromium } = require(require.resolve('playwright', { paths: [process.env
       'Missing cached stylesheet');
     assert(cached.some(url => url.endsWith(`/manifest.webmanifest?v=${version}`)), 'Missing exact manifest request');
     assert(cached.some(url => url.endsWith('/version.json')), 'Missing cached version manifest');
-    for (const photo of ['magic-kingdom','epcot','hollywood-studios','animal-kingdom']) {
+    for (const photo of ['magic-kingdom','epcot','hollywood-studios','animal-kingdom','disneyland','california-adventure']) {
       assert(cached.some(url => url.endsWith('/assets/parks/'+photo+'.jpg')), 'Missing cached photo: '+photo);
     }
     await context.setOffline(true);
@@ -256,15 +256,23 @@ const { chromium } = require(require.resolve('playwright', { paths: [process.env
     await stagedPage.goto('http://127.0.0.1:8765/',{waitUntil:'domcontentloaded'});
     await stagedPage.locator('#nav-resorts').click();
     assert.equal(await stagedPage.locator('[data-resort="dlr"]').isDisabled(),false);
+    const castle = stagedPage.locator('[data-resort="dlr"] .park-photo img');
+    await castle.evaluate(img=>img.decode());
+    assert.equal(await castle.getAttribute('src'), './assets/parks/disneyland.jpg');
     await stagedPage.locator('[data-resort="dlr"]').click();
     assert.equal(await stagedPage.locator('#nav-resorts').getAttribute('aria-current'), 'page');
     await stagedPage.locator('#nav-explore').click();
     await stagedPage.waitForSelector('[data-ride-id="dl:space-mountain"]',{timeout:10000});
+    const headerPhoto = stagedPage.locator('.dashboard-overview .park-photo img');
+    await headerPhoto.evaluate(img=>img.decode());
+    assert.equal(await headerPhoto.getAttribute('src'), './assets/parks/disneyland.jpg');
     assert.equal(await stagedPage.locator('#view-explore [data-park]').count(),2);
     assert.deepEqual(await stagedPage.locator('.park-chip .park-emoji').allTextContents(), ['🏰','🎡']);
     assert.match(await stagedPage.locator('[data-ride-id="dl:space-mountain"] h3').innerText(),/Hyperspace Mountain/);
     await stagedPage.locator('#view-explore [data-park="17"]').click();
     await stagedPage.waitForSelector('[data-ride-id="dca:guardians"]',{timeout:10000});
+    await headerPhoto.evaluate(img=>img.decode());
+    assert.equal(await headerPhoto.getAttribute('src'), './assets/parks/california-adventure.jpg');
     assert.match(await stagedPage.locator('[data-ride-id="dca:guardians"] h3').innerText(),/Monsters After Dark/);
     await stagedPage.locator('#view-explore [data-park="16"]').click();
     await stagedPage.locator('[data-ride-id="dl:space-mountain"] [data-open-ride]').first().click();

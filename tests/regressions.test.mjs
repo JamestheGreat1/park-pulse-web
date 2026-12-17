@@ -267,7 +267,7 @@ test('service worker precaches all modules and never caches HTTP failures', asyn
   let pending;
   handlers.install({ waitUntil: promise => { pending = promise; } });
   await pending;
-  assert.deepEqual(photos.sort(), ['animal-kingdom','epcot','hollywood-studios','magic-kingdom']
+  assert.deepEqual(photos.sort(), ['animal-kingdom','california-adventure','disneyland','epcot','hollywood-studios','magic-kingdom']
     .map(name => `./assets/parks/${name}.jpg`));
   for (const name of ['app', 'api', 'data', 'store', 'push', 'config', 'seasonal']) {
     assert(precached.includes(`./assets/js/${name}.js?v=${VERSION}`));

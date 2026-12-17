@@ -5,7 +5,8 @@ const SHELL = ["./", "./index.html", `./manifest.webmanifest?v=${VERSION}`, "./v
   `./assets/css/app.css?v=${VERSION}`,
   ...["icon-192", "icon-512", "apple-touch-icon"].map(name => `./assets/icons/${name}.png?v=${VERSION}`)
 ];
-const PARK_PHOTOS = ["magic-kingdom", "epcot", "hollywood-studios", "animal-kingdom"]
+const PARK_PHOTOS = ["magic-kingdom", "epcot", "hollywood-studios", "animal-kingdom",
+  "disneyland", "california-adventure"]
   .map(name => `./assets/parks/${name}.jpg`);
 self.addEventListener("install", event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE_NAME);

@@ -234,92 +234,18 @@ function parkIcon(park) {
   return `<span class="park-emoji" aria-hidden="true">${escapeHtml(park?.emoji || "🎢")}</span>`;
 }
 
-function landmark(id) {
-  if (id === 5) {
-    const facets = Array.from({length: 9}, (_, i) => {
-      const y = 28 + i * 14;
-      return `<path d="M93 ${y}h144m-144 0${"l8 14 8-14".repeat(9)}"/>`;
-    }).join("");
-    return `<path fill="#233673" d="m118 158 19-49h56l18 49h-18l-28-31-28 31Z"/>
-      <clipPath id="sphere"><circle cx="165" cy="89" r="57"/></clipPath>
-      <circle cx="165" cy="89" r="57" fill="url(#silver)"/>
-      <g clip-path="url(#sphere)" fill="none" stroke="#394478" stroke-width=".9" opacity=".55">${facets}</g>
-      <path d="M55 133 Q148 111 286 144" stroke="#e3eefb" stroke-width="4" fill="none"/>
-      <path d="m137 120 54 3 16 7-70-5Z" fill="#233673"/>`;
-  }
-  if (id === 8) {
-    return `<path fill="#164050" d="M95 165q70-22 47-64L96 78l8-6 39 13-10-34 30 36 28-42-8 42 42-25-8 22q-76 37 12 81Z"/>
-      ${[[162,53,44],[117,68,39],[202,65,40],[84,83,27],[225,90,27],[141,82,31],[187,80,31]].map(([x,y,r]) =>
-        `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r*.68}" fill="url(#leaves)"/>`).join("")}
-      <path d="M174 99q-21 34 3 49l15 2q-28-21-18-51m-27 6q15 29-17 45 39-11 17-45" fill="#81b591"/>`;
-  }
-  if (id === 7) {
-    return `<path d="m113 140 44-124 7 119 42-129 8 140" opacity=".36" fill="#fcf2dc"/>
-      <path d="M88 156V96h24V65h14V46h12V32h36v22h12V43h18v38h16v75Z" fill="#243269"/>
-      <path d="M115 140V73h14V52h12V37h13v103m35 0V48h6v92" fill="#c87e8a"/>
-      <path fill="#ffd591" d="M145 32v-7h24v7m-30 29h39v19h-39Z"/>
-      <g fill="#ffd591">${Array.from({length:18},(_,i)=>`<rect x="${120+i%6*14}" y="${89+13*Math.floor(i/6)}" width="4" height="7"/>`).join("")}</g>`;
-  }
-  if (id === 17) {
-    return `<g stroke="#313d7a" fill="none" stroke-width="4"><circle cx="163" cy="85" r="54"/>
-      <path d="m130 154 33-69 32 69"/>
-      ${Array.from({length:16},(_,i)=>`<g transform="rotate(${i*22.5} 163 85)"><path stroke-width="1.5" d="M163 31v54"/><circle cx="163" cy="31" r="5" stroke-width="2" fill="#ffe0a2"/></g>`).join("")}
-      <circle cx="163" cy="85" r="11" fill="#f49272"/></g>`;
-  }
-  const turret = (x, y, scale) => `<g transform="translate(${x} ${y}) scale(${scale})">
-    <path fill="#888dd3" d="M-10 0h20v96h-20Z"/><path fill="#ffdfc5" d="M-10 0H2v96h-12Z"/>
-    <path d="M-14 1Q-4-15 0-44 3-18 14 1Z" fill="#243d96"/>
-    <path fill="#619ef6" d="M-14 1Q-4-15 0-44L-4 1Z"/>
-    <path d="M0-36v-19l14 4-13 4v11Z" fill="#ffd283"/>
-    <path d="M-4 18v-8q2-6 4 0v8Z" fill="#494683"/>
-    <path d="M-12 3h24m-23 19h22" stroke="#ebad95" stroke-width="2"/></g>`;
-  return `<g transform="${id === 16 ? "translate(8 41) scale(.93 .72)" : "translate(0 0)"}">
-    ${turret(163,68,1)}${turret(137,90,.68)}${turret(186,82,.69)}
-    <path fill="#b3a6df" d="M99 158v-43h37l27-34 28 34h39v43Z"/>
-    <path fill="#ffe2c9" d="M138 158v-43l25-30v73Z"/>
-    <path fill="#273575" d="M148 158v-21q15-32 30 0v21Z"/>
-    <circle cx="163" cy="110" r="6" fill="#fff4ce" stroke="#be7b70" stroke-width="2"/>
-    ${turret(109,107,.72)}${turret(214,105,.75)}${turret(129,125,.88)}${turret(196,123,.92)}
-  </g>`;
-}
-
-// Shared by Explore and the WDW destination card. The image files stay
-// unchanged across screen sizes. CSS anchors each landmark independently.
+// CSS frames the original photos by landmark for each card size.
 const parkPhotos = {
   5: "./assets/parks/epcot.jpg", 6: "./assets/parks/magic-kingdom.jpg",
-  7: "./assets/parks/hollywood-studios.jpg", 8: "./assets/parks/animal-kingdom.jpg"
+  7: "./assets/parks/hollywood-studios.jpg", 8: "./assets/parks/animal-kingdom.jpg",
+  16: "./assets/parks/disneyland.jpg", 17: "./assets/parks/california-adventure.jpg"
 };
 function parkScene(id, key = "overview") {
   const photo = parkPhotos[id];
-  if (photo) {
-    return `<span class="skyline park-photo" aria-hidden="true" data-photo="${id}" style="--photo:url('${photo}')">
-      <img src="${photo}" decoding="async" alt="" fetchpriority="${key === "overview" ? "high" : "low"}">
-    </span>`;
-  }
-  const colors = {
-    5: ["#25256a","#7469d9","#f8b7bd"], 6: ["#103d86","#3d92ee","#ffccaf"],
-    7: ["#46215f","#a34e88","#ffb87e"], 8: ["#074551","#339494","#f8db91"],
-    16: ["#312778","#8467dd","#ffb3b5"], 17: ["#13416b","#498cd2","#ffab73"]
-  };
-  const [base,sky,horizon] = colors[id] || colors[6];
-  const scene = `<svg class="panorama" aria-hidden="true" viewBox="0 0 280 166" preserveAspectRatio="xMaxYMax meet">
-    <defs>
-      <linearGradient id="sky" x2="0" y2="1"><stop stop-color="${base}"/><stop offset=".5" stop-color="${sky}"/><stop offset=".88" stop-color="${horizon}"/></linearGradient>
-      <radialGradient id="silver" cx=".22" cy=".18" r=".85"><stop stop-color="#fffbed"/><stop offset=".63" stop-color="#b0caf8"/><stop offset="1" stop-color="#6156ad"/></radialGradient>
-      <linearGradient id="leaves" x2=".3" y2="1"><stop stop-color="#a7d681"/><stop offset=".5" stop-color="#429477"/><stop offset="1" stop-color="#0f5358"/></linearGradient>
-    </defs>
-    <path fill="url(#sky)" d="M0 0h280v166H0z"/>
-    <circle cx="213" cy="90" r="41" fill="#fff3cd" opacity=".84"/>
-    <g fill="#fff4d4">${[[73,60],[114,25],[193,27],[250,49],[76,99],[226,16],[98,41],[238,32],[138,14]].map(([x,y],i)=>`<path transform="translate(${x} ${y}) scale(${i%3 ? .42 : 1})" d="M0-6Q0 0 5 0 0 0 0 6 0 0-5 0 0 0 0-6"/>`).join("")}</g>
-    <path fill="#ffece4" opacity=".52" d="M40 98q25-17 39-10 21-29 47 4l27 6Zm164-17q12-10 28-8 20-25 48-10v18Z"/>
-    <path fill="${sky}" d="M0 117Q42 96 106 129t174-31v68H0Z"/>
-    <path fill="${base}" opacity=".7" d="M0 96Q59 144 133 141T280 113v53H0Z"/>
-    ${landmark(id)}
-    <path fill="#122958" d="M0 114q42 0 85 23 16-13 30 4 23-4 35 6 22-9 38-5 17-16 37-7 17-27 55-23v54H0Z"/>
-    <path d="M50 155q140 0 230-18v29H50Z" fill="${base}"/>
-  </svg>`;
-  // Resort cards and Explore can coexist in the same document.
-  return `<span class="skyline" style="--sky-base:${base}" aria-hidden="true">${scene.replaceAll('id="', `id="${key}-`).replaceAll('url(#', `url(#${key}-`)}</span>`;
+  if (!photo) return '<span class="skyline" aria-hidden="true"></span>';
+  return `<span class="skyline park-photo" aria-hidden="true" data-photo="${id}" style="--photo:url('${photo}')">
+    <img src="${photo}" decoding="async" alt="" fetchpriority="${key === "overview" ? "high" : "low"}">
+  </span>`;
 }
 
 function iconBell(active = false) {
@@ -1206,7 +1132,7 @@ function renderResorts() {
         const enabled = resort.enabled && parks.length > 0;
         const selected = enabled && resort.id === state.selectedResortId;
         const count = resort.parkIds.length;
-        const symbol = parkScene(resort.id === "wdw" ? 6 : 17, resort.id);
+        const symbol = parkScene(resort.parkIds[0], resort.id);
         const caption = `${count} theme ${count === 1 ? "park" : "parks"}`;
         return `<button type="button" class="resort-card liquid-glass ${selected ? "selected" : ""} ${enabled ? "" : "unavailable"}" data-resort="${escapeHtml(resort.id)}" aria-pressed="${selected}" ${enabled ? "" : 'disabled aria-disabled="true"'}>
           <span class="resort-card-mark" aria-hidden="true">${symbol}</span>

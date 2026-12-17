@@ -75,7 +75,7 @@ module.exports = async function visualChecks(browser) {
       assert.equal(await page.getAttribute("html","data-accent"),accent);
       colors.push(await page.evaluate(()=>{
         const paint = (selector,part) => getComputedStyle(document.querySelector(selector),part).backgroundColor;
-        return [paint("html"), paint(".ride-card"), paint(".bottom-nav","::before"), paint(".park-selection")];
+        return [paint("html"), paint(".ride-card"), paint(".nav-selection"), paint(".park-selection")];
       }));
     }
     for (const [i,part] of ["canvas","card","nav","park"].entries()) {
@@ -254,11 +254,9 @@ module.exports = async function visualChecks(browser) {
           positions().forEach(([x,y],i)=>{ drift=Math.max(drift,Math.abs(x-before[i][0]),Math.abs(y-before[i][1])); });
         }
         await Promise.allSettled(dock.getAnimations({subtree:true}).map(a=>a.finished));
-        const highlight = getComputedStyle(dock,"::before");
-        const left = dock.getBoundingClientRect().left + dock.clientLeft +
-          parseFloat(highlight.left) + new DOMMatrix(highlight.transform).m41;
+        const highlight = dock.querySelector(".nav-selection").getBoundingClientRect();
         const active = dock.querySelector('[aria-current="page"]').getBoundingClientRect();
-        return {drift,offset:Math.abs(left-active.left),size:Math.abs(parseFloat(highlight.width)-active.width)};
+        return {drift,offset:Math.abs(highlight.left-active.left),size:Math.abs(highlight.width-active.width)};
       },glass);
       assert(Math.max(result.drift,result.offset,result.size)<1,glass+" "+width+" "+JSON.stringify(result));
     }

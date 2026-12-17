@@ -1,8 +1,8 @@
-import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.2.2";
-import { store } from "./store.js?v=2.2.2";
-import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.2.2";
-import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.2.2";
-import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.2.2";
+import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.2.3";
+import { store } from "./store.js?v=2.2.3";
+import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.2.3";
+import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.2.3";
+import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.2.3";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -13,7 +13,7 @@ const installHelpSheet = $("#installHelpSheet");
 const installHelpBackdrop = $("#installHelpBackdrop");
 const pullRefresh = $("#pullRefresh");
 const pullRefreshLabel = $("#pullRefreshLabel");
-const APP_VERSION = "2.2.2";
+const APP_VERSION = "2.2.3";
 let installPrompt = null;
 let pushOn = false;
 let rulesSynced = false;
@@ -884,6 +884,8 @@ function selectView(name) {
   const target = views[name];
   if (!target) return;
 
+  const marker = $(".bottom-nav.ready .nav-selection");
+  const previous = marker && selectionPosition(marker);
   store.update((s) => { s.activeView = name; }, "view");
 
   // Only build the views once. Recreating backdrop-filter elements on every
@@ -905,6 +907,7 @@ function selectView(name) {
     else button.removeAttribute("aria-current");
   });
 
+  if (previous) glideSelection(marker, previous);
   if (snapGlass) {
     void target.offsetWidth;
     requestAnimationFrame(() => root.classList.remove("glass-color-snap"));
@@ -977,6 +980,7 @@ function waitMarkup(value) {
   return minutes ? `${minutes[1]} <small>min</small>` : escapeHtml(value);
 }
 function rideCard(ride, state = store.snapshot) {
+  const star = "m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z";
   const favorite = state.favorites.includes(String(ride.id));
   const rule = state.rules.find(item => item.rideId === String(ride.id));
   const status = rideStatus(ride);
@@ -995,7 +999,7 @@ function rideCard(ride, state = store.snapshot) {
       <span class="updated">${escapeHtml(status.updated)}</span>
     </button>
     <div class="ride-actions">
-      <button class="favorite-button ${favorite ? "active" : ""}" type="button" data-favorite="${escapeHtml(ride.id)}" aria-pressed="${favorite}" aria-label="${favorite ? "Unfavorite" : "Favorite"} ${escapeHtml(rideDisplayName(ride))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/></svg></button>
+      <button class="favorite-button ${favorite ? "active" : ""}" type="button" data-favorite="${escapeHtml(ride.id)}" aria-pressed="${favorite}" aria-label="${favorite ? "Unfavorite" : "Favorite"} ${escapeHtml(rideDisplayName(ride))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${star}"/><path class="star-fill" d="${star}"/></svg></button>
       <button class="watch-button ${rule ? "active" : ""}" type="button" data-open-ride="${escapeHtml(ride.id)}" aria-label="${rule ? "Edit alert" : "Watch"} ${escapeHtml(rideDisplayName(ride))}">${iconBell(Boolean(rule))}</button>
     </div>
   </article>`;
@@ -1003,7 +1007,8 @@ function rideCard(ride, state = store.snapshot) {
 function rideListMarkup(state = store.snapshot) {
   const parkRides = rideData.ridesForPark(state.selectedParkId);
   if (!parkRides.length && (rideData.refreshing || (!rideData.updatedAt && !rideData.error))) {
-    return '<div class="empty liquid-glass" role="status">Loading live waits…</div>';
+    return `<span class="loading-label" role="status">Loading live waits…</span>` +
+      '<div class="placeholder liquid-glass" aria-hidden="true"><i></i><i></i><i></i></div>'.repeat(3);
   }
   const rides = sortedRides(parkRides, state);
   if (rides.length) return rides.map(ride => rideCard(ride, state)).join("");
@@ -1126,31 +1131,34 @@ function updateResultCount() {
   $(".result-count", views.explore).textContent = count ? String(count) : "";
 }
 
-// The dashboard gets fresh markup on park changes. Carry the visible
-// highlight position across renders, including a tap midway through a slide.
-function parkHighlightPosition() {
-  const highlight = $(".park-selection", views.explore);
-  if (!highlight || !highlight.offsetWidth) return null;
-  const strip = highlight.closest(".park-strip");
-  const box = strip.getBoundingClientRect();
-  const mark = highlight.getBoundingClientRect();
-  return { x:(mark.left-box.left)/box.width, y:(mark.top-box.top)/box.height };
+// Capture the visible shape relative to its bar. A second tap can interrupt a
+// glide, and the park strip is rebuilt when switching parks or getting new data.
+function selectionPosition(mark) {
+  if (!mark?.offsetWidth || matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+  const bar = mark.closest(".park-strip, .bottom-nav").getBoundingClientRect();
+  const rect = mark.getBoundingClientRect();
+  return { x:(rect.left + rect.width/2 - bar.left)/bar.width,
+    y:(rect.top + rect.height/2 - bar.top)/bar.height, width:rect.width/bar.width };
 }
-function slideParkHighlight(previous) {
-  if (!previous || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const current = parkHighlightPosition();
-  if (!current) return;
-  const strip = $(".park-strip", views.explore);
-  const dx = (previous.x-current.x)*strip.offsetWidth;
-  const dy = (previous.y-current.y)*strip.offsetHeight;
+function glideSelection(mark, previous) {
+  if (!previous || !mark) return;
+  mark.getAnimations().forEach(animation => animation.cancel());
+  const target = selectionPosition(mark);
+  if (!target) return;
+  const bar = mark.closest(".park-strip, .bottom-nav");
+  const dx = (previous.x-target.x)*bar.offsetWidth;
+  const dy = (previous.y-target.y)*bar.offsetHeight;
   if (Math.abs(dx)+Math.abs(dy)<1) return;
-  $(".park-selection", strip).animate?.(
-    [{ transform:`translate(${dx}px,${dy}px)` }, { transform:"translate(0,0)" }],
-    { duration:255, easing:"cubic-bezier(.28,.78,.24,1)" }
-  );
+  // Stretch only the glass. Cap the extension on long jumps across three tabs.
+  const stretch = Math.min(.16, Math.abs(dx)/mark.offsetWidth*.14);
+  mark.animate?.([
+    { transform:`translate(${dx}px,${dy}px) scaleX(${previous.width/target.width})` },
+    { transform:`translate(${dx*.52}px,${dy*.52}px) scaleX(${1+stretch})`, offset:.48 },
+    { transform:"translate(0,0) scaleX(1)" }
+  ], { duration:255, easing:"cubic-bezier(.28,.78,.24,1)" });
 }
 function renderExplore() {
-  const previous = parkHighlightPosition();
+  const previous = selectionPosition($(".park-selection", views.explore));
   const state = store.snapshot;
   const schedule = rideData.hoursForPark(state.selectedParkId);
   const status = parkOperatingState(schedule);
@@ -1196,7 +1204,7 @@ function renderExplore() {
     </div>
     <div class="section-heading dashboard-ride-heading"><div class="park-heading-copy"><h2>Attractions</h2><span class="result-count" role="status" aria-label="Matching attractions"></span></div></div>
     <div class="ride-list">${rideListMarkup(state)}</div>`;
-  slideParkHighlight(previous);
+  glideSelection($(".park-selection", views.explore), previous);
   frameGlassPhoto($(".dashboard-overview", views.explore));
   updateResultCount();
 }
@@ -1613,6 +1621,12 @@ function updateFavorites() {
     } else {
       button.classList.toggle("active", active);
       button.setAttribute("aria-pressed", String(active));
+      const star = $("svg", button);
+      star.getAnimations().forEach(animation => animation.cancel());
+      if (active && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        star.animate?.([{ transform:"scale(1)" }, { transform:"scale(1.17)", offset:.68 },
+          { transform:"scale(1)" }], { duration:270, easing:"ease-in-out" });
+      }
       const name = $("h3", button.closest(".ride-card")).textContent;
       button.setAttribute("aria-label", (active ? "Unfavorite " : "Favorite ") + name);
     }
@@ -1798,7 +1812,7 @@ function openRide(id, trigger = null) {
     <div class="sheet-status"><span class="wait ${rideStatus(ride).stale ? "stale" : ride?.isOpen ? "open" : "closed"}">${escapeHtml(rideStatus(ride).wait)}</span><small>${escapeHtml(rideStatus(ride).label)}</small></div>
     ${sharedRidePwaHint(id)}
     ${ride ? `<div class="sheet-recommendation"><span>ParkPulse context</span><strong>${escapeHtml(recommendationReason(ride, store.snapshot))}</strong></div>` : ""}
-    <div id="rideInsights" class="ride-insights"><span class="insight-loading">Checking the trend data…</span></div>
+    <div id="rideInsights" class="ride-insights"><span class="loading-label" role="status">Checking the trend data…</span><div class="placeholder" aria-hidden="true"><i></i><i></i><i></i></div></div>
     <section class="ride-history"><div class="history-heading"><h3>Wait history</h3><select id="historyRange" aria-label="History range"><option value="today">Today</option><option value="7d">7 days</option><option value="30d">30 days</option></select></div><div id="rideHistory" aria-live="polite"></div></section>
     <form id="watchForm">
       <label class="toggle-row"><div><strong>Notify when it reopens</strong><small>Useful when a ride goes down.</small></div><input id="reopenToggle" type="checkbox" ${existing?.reopen !== false ? "checked" : ""}><span class="switch"></span></label>
@@ -1845,6 +1859,16 @@ function openRide(id, trigger = null) {
     const duration = $("#durationSelect").value;
     store.saveRule({ rideId: id, parkId: model.parkId, rideName: rideDisplayName(model), canonicalName: model.canonicalName || rideDisplayName(model), land: model.land || "", reopen, threshold: waitTarget, expiresAt: duration === "keep" ? existing.expiresAt : durationExpiry(duration, model.parkId), createdAt: existing?.createdAt || Date.now() });
     closeSheet();
+    if (!existing && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      // The nav bell is persistent even if a sync immediately rebuilds the list.
+      const cardBell = `.watch-button[data-open-ride="${CSS.escape(String(id))}"] svg`;
+      const ring = [0,-13,10,-6,3,0].map(angle => ({
+        transform:`rotate(${angle}deg)`, transformOrigin:"50% 20%"
+      }));
+      for (const bell of $$(`#nav-watching svg, ${cardBell}`)) {
+        bell.animate?.(ring, { duration:300, easing:"ease-out" });
+      }
+    }
     if (store.storageAvailable === false) toast("Watch kept for this session only. Storage unavailable.");
     else if (!pushOn) toast("Watch saved — turn on notifications if you want it to buzz you.");
     else if (await safeSync()) toast("Watch saved");
@@ -1855,6 +1879,7 @@ async function loadRideInsights(id) {
   const data = await fetchRideInsights(id);
   if (!host?.isConnected || sheet.dataset.rideId !== String(id) || sheet.classList.contains("hidden")) return;
 
+  animateEntry(host);
   if (!data?.available) {
     host.innerHTML = '<span class="insight-loading">Still building enough history for this ride. Give it a little time.</span>';
     return;
@@ -1886,9 +1911,10 @@ let historyRequest = 0;
 async function loadRideHistory(id, range = "today") {
   const request = ++historyRequest;
   const host = $("#rideHistory");
-  host.textContent = "Loading shared history…";
+  host.innerHTML = '<span class="loading-label">Loading shared history…</span><div class="placeholder" aria-hidden="true"><i></i><i></i><i></i></div>';
   const data = await fetchRideHistory(id, range);
   if (request !== historyRequest || !host.isConnected || sheet.dataset.rideId !== String(id)) return;
+  animateEntry(host);
   if (!data) { host.textContent = "History couldn’t load. Try another range or reopen this ride."; return; }
   const points = (Array.isArray(data.points) ? data.points : [])
     .map(point => ({ ...point, time: Date.parse(point?.observedAt) }))
@@ -2392,7 +2418,9 @@ async function init() {
   window.addEventListener("keydown", handleDialogKeydown);
   rideData.addEventListener("update", () => {
     $("#refreshButton").setAttribute("aria-busy", "false");
+    const wasLoading = $(".ride-list .placeholder", views.explore);
     keepListPosition(renderRideDataUpdate);
+    if (wasLoading && $(".ride-card", views.explore)) animateEntry($(".ride-list", views.explore));
     renderStatusBanner();
   });
   rideData.addEventListener("status", () => {

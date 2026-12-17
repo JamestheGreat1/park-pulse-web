@@ -1,3 +1,11 @@
+## 2.2.3 — 2026-12-17
+
+- Let switches and the selected tab or park stretch gently as they move.
+- Fill the star when you favorite a ride and ring the bell when you start watching one.
+- Show glass placeholders while loading live waits, trends and history. Keep existing rides visible during a refresh.
+- Shorten the sheet entrance so watch controls settle sooner.
+- Honor Reduce Motion across all of these interactions.
+
 ## 2.2.2 — 2026-12-17
 
 - Keep settings controls in place during background updates so the next tap still works after using a dropdown.

@@ -1368,7 +1368,7 @@ test('Frosted and Liquid Glass snap their backdrop tint on tab changes', () => {
       setAttribute(){},removeAttribute(){}
     }));
     const ctx=vm.createContext({
-      views,document:{documentElement:root,querySelectorAll:()=>links},
+      views,$:()=>null,document:{documentElement:root,querySelectorAll:()=>links},
       store:{update(){}},requestAnimationFrame:callback=>frames.push(callback),
       window:{scrollTo(){}},Object,render(){throw new Error('Should reuse existing view nodes');}
     });

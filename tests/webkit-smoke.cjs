@@ -15,9 +15,14 @@ async function check(browser, width, colorScheme) {
   const frame = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   const press = el => mobile ? el.tap() : el.click();
   const tap = selector => press(page.locator(selector));
-  await page.route("https://**/*", route => {
+  let releaseFeed, releaseDetails;
+  const feed = new Promise(resolve => { releaseFeed = resolve; });
+  const details = new Promise(resolve => { releaseDetails = resolve; });
+  await page.route("https://**/*", async route => {
+    if (route.request().url().includes("/api/ride/")) await details;
     const parkId = Number(new URL(route.request().url()).pathname.match(/park\/(\d+)$/)?.[1]);
     if (!parkId) return route.fulfill({json:{}});
+    await feed;
     const now = Date.now();
     const iso = minutes => new Date(now + minutes * 60000).toISOString();
     return route.fulfill({json:{
@@ -49,8 +54,34 @@ async function check(browser, width, colorScheme) {
 
   try {
     console.log("Checking",width,colorScheme);
+    const reduced = width === 375;
+    await page.emulateMedia({reducedMotion:reduced ? "reduce" : "no-preference"});
     await page.goto("http://127.0.0.1:8765/?season=none");
+    const skeleton = page.locator(".ride-list .placeholder").first();
+    await skeleton.waitFor();
+    assert.equal(await skeleton.getAttribute("aria-hidden"), "true");
+    assert.equal(await skeleton.evaluate(el => getComputedStyle(el,"::before").animationName),
+      reduced ? "none" : "wait-sheen");
+    releaseFeed();
     await page.locator(".ride-card").nth(31).waitFor();
+    assert.equal(await skeleton.count(), 0);
+    // Sample the animation on its timeline instead of racing a real-time delay.
+    const glide = await page.evaluate(() => {
+      const marker = document.querySelector(".nav-selection");
+      const before = marker.getBoundingClientRect();
+      const target = document.querySelector("#nav-settings");
+      target.click();
+      const slide = marker.getAnimations()[0];
+      if (slide) slide.currentTime = 60;
+      const width = marker.getBoundingClientRect().width;
+      slide?.finish();
+      const after = marker.getBoundingClientRect();
+      const button = target.getBoundingClientRect();
+      return { moving:!!slide, stretched:width > before.width+2,
+        aligned:Math.abs(after.x-button.x)<1 && Math.abs(after.width-button.width)<1 };
+    });
+    assert.deepEqual(glide, { moving:!reduced, stretched:!reduced, aligned:true });
+    await tap("#nav-explore");
     await tap("#nav-settings");
     await choose("#themeSelect",colorScheme);
     await choose("#dashboardDensitySelect","comfortable");
@@ -85,20 +116,37 @@ async function check(browser, width, colorScheme) {
       const end=(await star.boundingBox()).y;
       assert(Math.abs(start-end)<2,action+" moved ride by "+(end-start)+"px");
     };
+    // Observe the actual tap in the same event turn, even on slow runners.
+    await page.evaluate(() => {
+      document.addEventListener("click", event => {
+        const star = event.target.closest(".favorite-button");
+        if (star) window.starMoved = !!star.querySelector("svg").getAnimations().length;
+      });
+      document.addEventListener("submit", () => {
+        window.bellMoved = !!document.querySelector("#nav-watching svg").getAnimations().length;
+      });
+    });
     await press(star);
+    assert.equal(await page.evaluate(() => window.starMoved), !reduced);
     assert.equal(await star.getAttribute("aria-pressed"),"true");
     await stable("Favorite");
     await press(star);
+    assert.equal(await page.evaluate(() => window.starMoved), false);
     await stable("Unfavorite");
     await press(bell);
     await page.waitForSelector('#rideSheet[aria-hidden="false"]');
     await page.locator("#rideSheet").evaluate(el => Promise.allSettled(el.getAnimations().map(a=>a.finished)));
+    await page.locator("#rideInsights .placeholder").waitFor();
+    await page.locator("#rideHistory .placeholder").waitFor();
+    releaseDetails();
+    await page.locator("#rideSheet .placeholder").first().waitFor({state:"detached"});
     await choose("#historyRange","7d");
     await choose("#durationSelect","3h");
     await tap("#watchForm [type=submit]");
     await page.locator("#rideSheet").waitFor({state:"hidden"});
     await page.locator(".dashboard-watch").waitFor();
     await page.locator('#refreshButton[aria-busy="false"]').waitFor();
+    assert.equal(await page.evaluate(() => window.bellMoved), !reduced);
     await stable("Watch");
     await press(bell);
     await tap("[data-remove-current]");
@@ -118,7 +166,7 @@ async function check(browser, width, colorScheme) {
   } catch (e) {
     console.error("Page errors",errors);
     throw e;
-  } finally { await page.close(); }
+  } finally { releaseFeed(); releaseDetails(); await page.close(); }
 }
 
 (async()=>{

@@ -124,19 +124,16 @@ select { background:var(--well); padding:0 .75rem; max-width:100%; font-size:1re
 .bottom-nav:has(#nav-watching.active) { --selected:1 }
 .bottom-nav:has(#nav-resorts.active) { --selected:2 }
 .bottom-nav:has(#nav-settings.active) { --selected:3 }
-.bottom-nav::before {
-  content:""; position:absolute; inset:var(--pad) auto var(--pad) var(--pad);
-  width:calc((100% - 2 * var(--pad) - 3 * var(--space)) / 4);
-  transform:translateX(calc(var(--selected) * (100% + var(--space))));
+/* An absolutely positioned grid child tracks the selected cell without moving labels. */
+.nav-selection {
+  position:absolute; grid-row:1 / span 1; grid-column:calc(1 + var(--selected)) / span 1; inset:0;
   background:var(--tint); border-radius:inherit; pointer-events:none;
 }
-/* Only the selection moves. Keep label widths and icon positions constant. */
-.bottom-nav.ready::before { transition:transform .255s cubic-bezier(.28,.78,.24,1) }
 .nav-item { position:relative; font-weight:650; transition:color .16s ease }
 .nav-item.active { color:var(--ink) }
 .nav-item:focus-visible { outline-offset:-3px }
 @supports not selector(:has(*)) {
-  .bottom-nav::before { display:none }
+  .nav-selection { display:none }
   .nav-item.active { background:var(--tint) }
 }
 .filter-button.active,.park-selection,.glass-style-picker .active {
@@ -309,7 +306,9 @@ select { background:var(--well); padding:0 .75rem; max-width:100%; font-size:1re
 .updated { align-self:end; grid-column:1/-1; border-top:1px solid var(--line); display:flex; align-items:center; padding:4px 84px 4px 0; min-height:50px; font-size:.8rem; color:var(--muted) }
 .ride-actions { position:absolute; bottom:3px; right:10px; gap:2px }
 .favorite-button.active { color:var(--warn) }
-.favorite-button.active svg,.bell-solid { fill:currentColor }
+.favorite-button .star-fill,.bell-solid { fill:currentColor }
+.star-fill { stroke:none; clip-path:inset(100% 0 0); transition:clip-path .14s ease-out }
+.favorite-button.active .star-fill { clip-path:inset(0% 0 0); transition:clip-path .21s ease-in-out }
 .bell-solid { stroke:none }
 .watch-button.active,.dashboard-watch-status .open,.watching .ride-land { color:var(--accent) }
 .dashboard-compact .ride-main { padding:16px 17px 0 }
@@ -323,6 +322,35 @@ select { background:var(--well); padding:0 .75rem; max-width:100%; font-size:1re
 .notification-callout div { flex:1 }
 .notification-callout small { display:block; font-weight:450; margin-top:3px }
 .notification-callout svg,.notification-callout b { color:var(--accent) }
+.loading-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+.placeholder {
+  position:relative; overflow:hidden; pointer-events:none;
+  display:grid; gap:12px; align-content:center;
+}
+.placeholder i {
+  display:block; height:.72rem; border-radius:8px;
+  background:color-mix(in srgb,var(--muted) 17%,transparent);
+}
+.placeholder i:first-child { width:36% }
+.placeholder i:nth-child(2) { width:76%; height:1.12rem }
+.placeholder i:last-child { width:48% }
+.ride-list .placeholder { min-height:8rem; border-radius:20px; padding:20px }
+.ride-list .placeholder i:first-child { background:color-mix(in srgb,var(--accent) 25%,transparent) }
+.ride-list .placeholder i:last-child { margin-top:16px }
+.ride-insights .placeholder { min-height:6rem }
+.ride-history .placeholder i:nth-child(2) { width:100%; height:auto; aspect-ratio:420/160 }
+@media (prefers-reduced-motion:no-preference) {
+  .placeholder::before {
+    content:""; position:absolute; inset:0;
+    background:linear-gradient(105deg,transparent 26%,color-mix(in srgb,var(--accent) 10%,transparent),transparent 74%);
+    transform:translateX(-100%); animation:wait-sheen 1.45s ease-in-out .15s 3;
+  }
+}
+@keyframes wait-sheen { to { transform:translateX(100%) } }
+@media (forced-colors:active) {
+  .loading-label { position:static; width:auto; height:auto; clip-path:none; white-space:normal }
+  .placeholder { display:none }
+}
 .empty { grid-column:1/-1; padding:2.5rem var(--inset); text-align:center }
 .empty-icon { color:var(--accent) }
 .empty-icon svg { width:40px; height:40px; margin-bottom:12px; stroke-width:1.45 }
@@ -355,6 +383,8 @@ select { background:var(--well); padding:0 .75rem; max-width:100%; font-size:1re
   .dashboard-compact .ride-main:focus-visible { outline-offset:-3px }
   .dashboard-compact .ride-copy h3 { margin-top:3px }
   .dashboard-compact .ride-list { gap:10px }
+  .dashboard-compact .ride-list .placeholder { min-height:90px; padding:14px; gap:8px }
+  .dashboard-compact .ride-list .placeholder i:last-child { margin-top:0 }
   .topbar { padding-block:calc(var(--top) + 30px) 10px }
   .ride-status { max-width:5.5rem }
   .ride-actions { right:7px }
@@ -418,9 +448,17 @@ select { background:var(--well); padding:0 .75rem; max-width:100%; font-size:1re
 .setting-switch { display:flex; align-items:center; min-height:44px; flex:none }
 input[type="checkbox"] { position:absolute; opacity:0; cursor:pointer; width:50px; height:44px; right:0; margin:0 }
 .switch { flex:none; width:50px; height:30px; border-radius:20px; background:var(--muted); pointer-events:none; transition:background-color .2s }
-.switch::after { content:""; display:block; width:24px; height:24px; margin:3px; background:white; border-radius:50%; box-shadow:0 2px 4px #12233730; transition:transform .24s var(--ease) }
+/* Separate edge timing lets the leading side pull ahead, in either direction. */
+.switch::after {
+  content:""; display:block; height:24px; margin:3px 23px 3px 3px;
+  background:white; border-radius:16px; box-shadow:0 2px 4px #12233730;
+  transition:margin-left .22s var(--ease),margin-right .22s cubic-bezier(.38,.1,.28,1);
+}
 input:checked + .switch { background:var(--day) }
-input:checked + .switch::after { transform:translateX(20px) }
+input:checked + .switch::after {
+  margin-left:23px; margin-right:3px;
+  transition-timing-function:cubic-bezier(.38,.1,.28,1),var(--ease);
+}
 .diagnostics-chevron { font-size:1.5rem; color:var(--accent) }
 details[open] .diagnostics-chevron { transform:rotate(90deg) }
 .about-row p { margin:6px 0 12px; font-size:.91rem }
@@ -663,7 +701,7 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
   background:var(--lens),var(--reflection),color-mix(in srgb,var(--paper) 84%,transparent);
   box-shadow:var(--bevel),0 8px 24px #0002;
 }
-:root[data-preview-surface="liquid"] .bottom-nav::before,
+:root[data-preview-surface="liquid"] .nav-selection,
 :root[data-preview-surface="liquid"] .park-selection,
 :root[data-preview-surface="liquid"] :is(.filter-button,.glass-style-picker button).active {
   background:var(--lens),var(--tint);
@@ -706,7 +744,7 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
   }
 }
 :root[data-preview-surface="liquid"] .park-selection,
-:root[data-preview-surface="liquid"] .bottom-nav::before {
+:root[data-preview-surface="liquid"] .nav-selection {
   background:var(--lens),linear-gradient(135deg,#fff2,transparent 38% 66%,#fff1),var(--tint);
   box-shadow:inset 0 1px 1px #fffe,inset 0 0 0 1px var(--edge),inset 2px 0 6px #fff3,
     inset -2px -2px 4px #fff4,0 2px 7px #0003;
@@ -844,7 +882,7 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
     background:#0b1224; backdrop-filter:none; -webkit-backdrop-filter:none;
   }
   :root[data-preview-surface] #app :is(.liquid-glass,.glass-control,.park-strip,.resort-switch,.dashboard-condition-slot)::after { background-image:none }
-  :root[data-preview-surface] .bottom-nav::before,
+  :root[data-preview-surface] .nav-selection,
   :root[data-preview-surface] #app .park-selection,
   :root[data-preview-surface] #app :is(.filter-button,.glass-style-picker button).active {
     background:var(--tint); box-shadow:inset 0 0 0 2px var(--accent);
@@ -2202,11 +2240,11 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
 .season-preview-badge { position:relative; width:fit-content; margin:12px auto; top:0; left:0; transform:none; z-index:1 }
 :root.season-active .seasonal-layer { opacity:.46 }
 :root:not(.season-active) .seasonal-layer { display:none }
-@keyframes lift { from { opacity:0; translate:0 36px } }
+@keyframes lift { from { opacity:0; translate:0 14px } }
 @keyframes spin { to { transform:rotate(360deg) } }
 @media (prefers-reduced-motion:no-preference) {
   .icon-button[aria-busy=true] svg { animation:spin .85s linear infinite }
-  #rideSheet:not(.hidden),#installHelpSheet:not(.hidden) { animation:lift .28s var(--ease) }
+  #rideSheet:not(.hidden),#installHelpSheet:not(.hidden) { animation:lift .22s var(--ease) }
   .pull-refresh.refreshing svg { animation:spin .85s linear infinite }
 }
 @media (prefers-reduced-motion:reduce) {

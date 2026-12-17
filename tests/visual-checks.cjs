@@ -28,6 +28,8 @@ module.exports = async function visualChecks(browser) {
   });
   await page.goto("http://127.0.0.1:8765/?season=christmas");
   await page.locator(".ride-card").first().waitFor();
+  assert.deepEqual(await page.locator('.park-chip .park-emoji[aria-hidden=true]').allTextContents(), ['🏰','🌐','🎬','🌿']);
+  assert.equal(await page.locator('.park-chip svg').count(),0);
   const click = selector => page.locator(selector).first().click();
   const focused = selector => page.locator(selector).first().evaluate(el => document.activeElement===el);
   const checkLayout = async (width, height, scale=1) => {
@@ -60,6 +62,18 @@ module.exports = async function visualChecks(browser) {
       assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).backgroundColor),"rgb(0, 0, 0)");
     }
     await click('[data-glass-style="'+glass+'"]');
+    const colors = [];
+    for (const accent of ["blue","cyan","violet","pink","orange","green","red","gold"]) {
+      await click('[data-accent-choice="'+accent+'"]');
+      assert.equal(await page.getAttribute("html","data-accent"),accent);
+      colors.push(await page.evaluate(()=>{
+        const paint = (selector,part) => getComputedStyle(document.querySelector(selector),part).backgroundColor;
+        return [paint("html"), paint(".ride-card"), paint(".bottom-nav","::before"), paint(".park-chip.active")];
+      }));
+    }
+    for (const [i,part] of ["canvas","card","nav","park"].entries()) {
+      assert.equal(new Set(colors.map(row=>row[i])).size,i===0 && theme==="oled" ? 1 : 8, theme+" "+part);
+    }
     await click(".diagnostics-details summary");
     for (const view of ["settings","watching","resorts","explore"]) {
       await click("#nav-"+view);
@@ -102,9 +116,42 @@ module.exports = async function visualChecks(browser) {
   closed = true;
   await click("#refreshButton");
   await page.locator(".dashboard-closed-summary").waitFor();
+  assert.equal(await page.locator(".dashboard-closed-symbol .park-emoji").textContent(),"🏰");
   assert.equal(await page.locator(".dashboard-stat").count(),0);
   assert.equal(await page.getAttribute("#refreshButton","aria-busy"),"false");
+  // Interrupt the slide. No icon or label should change position,
+  // and the highlight must finish exactly on the final button.
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  for (const width of [390,1280]) {
+    await page.setViewportSize({width,height:800});
+    for (const glass of ["neutral","liquid"]) {
+      const result = await page.evaluate(async glass=>{
+        document.documentElement.dataset.previewSurface = glass;
+        const dock = document.querySelector(".bottom-nav");
+        const frame = () => new Promise(resolve=>requestAnimationFrame(resolve));
+        const positions = () => Array.from(dock.querySelectorAll("svg,.nav-item > span:last-child"),el=>{
+          const {x,y} = el.getBoundingClientRect();
+          return [x,y];
+        });
+        await frame();
+        const before = positions();
+        let drift = 0;
+        for (const name of ["explore","settings","watching","resorts"]) {
+          document.querySelector("#nav-"+name).click();
+          await frame();
+          positions().forEach(([x,y],i)=>{ drift=Math.max(drift,Math.abs(x-before[i][0]),Math.abs(y-before[i][1])); });
+        }
+        await Promise.allSettled(dock.getAnimations({subtree:true}).map(a=>a.finished));
+        const highlight = getComputedStyle(dock,"::before");
+        const left = dock.getBoundingClientRect().left + dock.clientLeft +
+          parseFloat(highlight.left) + new DOMMatrix(highlight.transform).m41;
+        const active = dock.querySelector('[aria-current="page"]').getBoundingClientRect();
+        return {drift,offset:Math.abs(left-active.left),size:Math.abs(parseFloat(highlight.width)-active.width)};
+      },glass);
+      assert(Math.max(result.drift,result.offset,result.size)<1,glass+" "+width+" "+JSON.stringify(result));
+    }
+  }
   assert.deepEqual(errors,[]);
   await context.close();
-  console.log("PASS: responsive views, enlarged text, touch targets, reduced motion, search, closed park, keyboard and focus restoration");
+  console.log("PASS: responsive views, enlarged text, touch targets, accent colors, park emoji, interrupted navigation, reduced motion, search, closed park, keyboard and focus restoration");
 };

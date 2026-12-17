@@ -230,16 +230,8 @@ function sharedRidePwaHint(id) {
     <button type="button" data-shared-install>${action}</button>
   </aside>`;
 }
-// Small inline park emblems and scalable panoramas keep the offline shell self-contained.
-const parkPaths = {
-  6: "M3 21V9l3 2 3-2v5h6V9l3 2 3-2v12H3Zm6-11V6l3-4 3 4v4M10 21v-3a2 2 0 0 1 4 0v3",
-  5: "M3 11a9 9 0 1 0 18 0 9 9 0 0 0-18 0ZM3 10h18M5 16h14M12 2l-5 8 5 10 5-10-5-8ZM7 22l1-3m9 3-1-3",
-  7: "M3 10h18v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Zm0 0L2 6l18-4 1 4-18 4Zm4-5 3 3m3-4 3 3M8 15h8",
-  8: "M12 21v-9m-4 9h8m-4-5-4-4m4 2 4-4M8 16A5 5 0 0 1 6 6a6.3 6.3 0 0 1 12 0 5 5 0 0 1-2 10",
-  17: "M3 11a9 9 0 1 0 18 0 9 9 0 0 0-18 0ZM12 2v9L6 22m12 0-6-11L4 7m16 0-16 8m16 0-8-4"
-};
-function parkIcon(id) {
-  return `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${parkPaths[id] || parkPaths[6]}"/></svg>`;
+function parkIcon(park) {
+  return `<span class="park-emoji" aria-hidden="true">${escapeHtml(park?.emoji || "🎢")}</span>`;
 }
 
 function landmark(id) {
@@ -907,7 +899,7 @@ function setTheme(systemChanged = false) {
 
   applySeasonalTheme();
   if (!visualColorChanged && !systemChanged) return;
-  const color = getComputedStyle(root).getPropertyValue("--canvas").trim();
+  const color = getComputedStyle(root).backgroundColor;
   if (color) $('meta[name="theme-color"]').content = color;
 }
 function selectView(name) {
@@ -941,12 +933,10 @@ function selectView(name) {
   }
 
   window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-  animateEntry(target.querySelector?.(".page-heading, .dashboard-overview-head h2"));
 }
 function animateEntry(node) {
   if (!node || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  node.animate?.([{ opacity: .5, transform: "translateY(5px)" }, { opacity: 1, transform: "none" }],
-    { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
+  node.animate?.([{ opacity: .72 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
 }
 
 // Seasonal names are cosmetic. Stale snapshots do not prove an overlay is active.
@@ -1108,7 +1098,7 @@ function dashboardConditionMarkup(state, schedule, status, crowd) {
   if (status?.key === "closed") {
     const park = PARKS.find((item) => item.id === Number(state.selectedParkId));
     return `<div class="dashboard-closed-summary" role="status" aria-label="${escapeHtml(park?.name || parkName(state.selectedParkId))} is closed">
-      <span class="dashboard-closed-symbol" aria-hidden="true">${parkIcon(park?.id)}</span>
+      <span class="dashboard-closed-symbol" aria-hidden="true">${parkIcon(park)}</span>
       <div class="dashboard-closed-copy">
         <span class="eyebrow">Park status</span>
         <p>${escapeHtml(closedParkReason(status))}</p>
@@ -1166,9 +1156,6 @@ function renderExplore() {
   const activeResort = RESORT_BY_ID.get(state.selectedResortId) || RESORTS[0];
   const dashboard = state.dashboard;
   const events = formatTicketedEvents(schedule, state.useLocalTime);
-  // Park mood is decorative only: it never changes the user's accent setting.
-  const parkMoods = { 5: "epcot", 6: "magic", 7: "studios", 8: "animal", 16: "disneyland", 17: "dca" };
-  views.explore.dataset.parkMood = parkMoods[state.selectedParkId] || "default";
   views.explore.classList.toggle("dashboard-compact", dashboard.density === "compact");
   views.explore.innerHTML = `
     <div class="dashboard-intro-grid">
@@ -1188,7 +1175,7 @@ function renderExplore() {
       ${parksForResort(state.selectedResortId).map((p) => {
         const chipStatus = parkOperatingState(rideData.hoursForPark(p.id));
         const statusLabel = chipStatus.key === "unknown" ? "" : `, ${chipStatus.label.toLowerCase()}`;
-        return `<button type="button" class="park-chip ${p.id === state.selectedParkId ? "active" : ""}" data-park="${p.id}" aria-pressed="${p.id === state.selectedParkId}" aria-label="${escapeHtml(p.name + statusLabel)}">${parkIcon(p.id)}<span>${p.short}</span><span class="park-chip-status ${parkChipStatusClass(chipStatus)}" aria-hidden="true"></span></button>`;
+        return `<button type="button" class="park-chip ${p.id === state.selectedParkId ? "active" : ""}" data-park="${p.id}" aria-pressed="${p.id === state.selectedParkId}" aria-label="${escapeHtml(p.name + statusLabel)}">${parkIcon(p)}<span>${p.short}</span><span class="park-chip-status ${parkChipStatusClass(chipStatus)}" aria-hidden="true"></span></button>`;
       }).join("")}
     </div>
       </div>
@@ -1424,7 +1411,7 @@ function renderSettings() {
     <div class="settings-section-title" role="heading" aria-level="3">Customization</div>
     <section class="settings-group liquid-glass">
       <label class="setting-row"><div><strong>Appearance</strong><small>True black keeps the canvas black behind the glass.</small></div><select id="themeSelect"><option value="system" ${state.theme === "system" ? "selected" : ""}>System</option><option value="dark" ${state.theme === "dark" ? "selected" : ""}>Dark</option><option value="oled" ${state.theme === "oled" ? "selected" : ""}>True black</option><option value="light" ${state.theme === "light" ? "selected" : ""}>Light</option></select></label>
-      <div class="setting-row accent-setting"><div><strong>Accent color</strong><small>Choose a highlight color for controls and charts.</small></div><div class="accent-picker" role="group" aria-label="Accent color">${ACCENTS.map((accent) => `<button type="button" class="accent-swatch accent-${accent.id} ${state.accent === accent.id ? "active" : ""}" data-accent-choice="${accent.id}" aria-label="${accent.label}" aria-pressed="${state.accent === accent.id}"><span></span></button>`).join("")}</div></div>
+      <div class="setting-row accent-setting"><div><strong>Accent color</strong><small>Tint cards, backgrounds, controls and charts.</small></div><div class="accent-picker" role="group" aria-label="Accent color">${ACCENTS.map((accent) => `<button type="button" class="accent-swatch accent-${accent.id} ${state.accent === accent.id ? "active" : ""}" data-accent-choice="${accent.id}" aria-label="${accent.label}" aria-pressed="${state.accent === accent.id}"><span></span></button>`).join("")}</div></div>
       <div class="setting-row glass-style-setting"><div><strong>Glass style</strong><small>Choose a softer frosted look or the clearer refractive Liquid Glass effect.</small></div><div class="glass-style-picker" role="group" aria-label="Glass style"><button type="button" data-glass-style="frosted" aria-pressed="${glassStyleSetting() === "frosted"}" class="${glassStyleSetting() === "frosted" ? "active" : ""}">Frosted</button><button type="button" data-glass-style="liquid" aria-pressed="${glassStyleSetting() === "liquid"}" class="${glassStyleSetting() === "liquid" ? "active" : ""}">Liquid</button></div></div>
       <label class="setting-row local-time-setting"><div><strong>Use my local time</strong><small>Show park hours, event times, and history labels in this device’s time zone. Turn off to use each park’s local time.</small></div><span class="setting-switch"><input id="localTimeToggle" type="checkbox" ${state.useLocalTime ? "checked" : ""} aria-label="Use my local time"><span class="switch"></span></span></label>
       <label class="setting-row seasonal-effects-setting"><div><strong>Seasonal effects</strong><small>Automatically adds subtle holiday ambience when the season rolls around.</small></div><span class="setting-switch"><input id="seasonalEffectsToggle" type="checkbox" ${seasonalEffectsEnabled() ? "checked" : ""} aria-label="Seasonal effects"><span class="switch"></span></span></label>
@@ -2324,6 +2311,8 @@ async function init() {
   const active = sharedParkId != null ? "explore" :
     store.snapshot.activeView in views ? store.snapshot.activeView : "explore";
   selectView(active);
+  // Restore the saved tab before enabling the moving selection.
+  $(".bottom-nav").classList.add("ready");
   renderStatusBanner();
   await refreshRelevantParks();
   if (migrateLegacyRules() && pushOn) void safeSync({ quiet: true });

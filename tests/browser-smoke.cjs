@@ -261,6 +261,7 @@ const { chromium } = require(require.resolve('playwright', { paths: [process.env
     await stagedPage.locator('#nav-explore').click();
     await stagedPage.waitForSelector('[data-ride-id="dl:space-mountain"]',{timeout:10000});
     assert.equal(await stagedPage.locator('#view-explore [data-park]').count(),2);
+    assert.deepEqual(await stagedPage.locator('.park-chip .park-emoji').allTextContents(), ['🏰','🎡']);
     assert.match(await stagedPage.locator('[data-ride-id="dl:space-mountain"] h3').innerText(),/Hyperspace Mountain/);
     await stagedPage.locator('#view-explore [data-park="17"]').click();
     await stagedPage.waitForSelector('[data-ride-id="dca:guardians"]',{timeout:10000});

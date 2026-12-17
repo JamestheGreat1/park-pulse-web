@@ -184,22 +184,24 @@ const app = fs.readFileSync(new URL('../assets/js/app.js', import.meta.url), 'ut
 test('startup binds navigation and renders before pending diagnostics or registration', async () => {
   let rendered = false;
   const nav = { dataset: { viewTarget: 'explore' } };
+  const dock = { classList: new Set() };
   const context = vm.createContext({
     setTheme() {}, setupPullToRefresh() {},
     setupSheetDismissGesture() {}, renderStatusBanner() {},
     navigator: { serviceWorker: { addEventListener() {}, register: () => new Promise(() => {}) } },
     watchForServiceWorkerUpdate() {}, backendHealth: () => new Promise(() => {}), fetchAnalyticsStatus: () => new Promise(() => {}),
-    refreshPushState: () => new Promise(() => {}), $$: () => [nav], $: () => ({}),
+    refreshPushState: () => new Promise(() => {}), $$: () => [nav], $: selector => selector === '.bottom-nav' ? dock : {},
     window: { addEventListener() {} }, document: { addEventListener() {} }, handleDialogKeydown() {},
     checkForAppUpdate() {},
     URL, location: { href: 'https://app.useparkpulse.com/' },
     parkIdForRideKey: () => null, refreshRelevantParks: () => new Promise(() => {}),
     rideData: { addEventListener() {}, refresh: () => new Promise(() => {}) },
     store: { addEventListener() {}, snapshot: { activeView: 'explore' } }, views: { explore: {} },
-    selectView() { rendered = true; }
+    selectView() { assert(!dock.classList.has('ready')); rendered = true; }
   });
   vm.runInContext(app.slice(app.indexOf('async function init()'), app.lastIndexOf('init();')) + ';init()', context);
   assert.equal(rendered, true);
+  assert(dock.classList.has('ready'));
   assert.equal(typeof nav.onclick, 'function');
 });
 test('sync failures stay pending; queued writes preserve the latest rules', async () => {

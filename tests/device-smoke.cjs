@@ -109,6 +109,9 @@ const ride = { id:"mk:little-mermaid", name:"Under the Sea - Journey of The Litt
     for (const [width,height] of [[320,568],[390,844],[430,932],[768,1024],[1023,768],[1024,768],[1280,720],[1440,900],[1920,1080]]) {
       await page.setViewportSize({width,height});
       await page.locator(".dashboard-watch").click();
+      // Measure the final position, including on slow compositors.
+      await page.locator("#rideSheet").evaluate(sheet =>
+        Promise.allSettled(sheet.getAnimations().map(animation=>animation.finished)));
       await page.locator("#durationSelect").scrollIntoViewIfNeeded();
       const issues = await page.evaluate(()=>{
         const issues = [];

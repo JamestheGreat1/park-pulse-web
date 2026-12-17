@@ -53,12 +53,18 @@ module.exports = async function visualChecks(browser) {
   };
   const sizes = [[320,568],[360,760],[390,844],[430,932],[540,740],[688,920],
     [768,1024],[844,390],[928,860],[960,810],[1024,768],[1280,720],[1920,1080],[390,844,1.5],[320,720,2]];
-  for (const [theme,glass] of [["dark","liquid"],["light","frosted"],["oled","liquid"]]) {
+  assert.deepEqual(await page.locator("#themeSelect option").allTextContents(),["System","Dark","Light"]);
+  for (const colorScheme of ["dark","light"]) {
+    await page.emulateMedia({colorScheme,reducedMotion:"reduce"});
+    await page.waitForFunction(mode=>document.documentElement.dataset.theme===mode,colorScheme);
+    assert.equal(await page.inputValue("#themeSelect"),"system");
+  }
+  for (const [theme,glass] of [["light","liquid"],["dark","frosted"],["light","frosted"],["dark","liquid"]]) {
     await click("#nav-settings");
     await page.locator("#themeSelect").focus();
     await page.selectOption("#themeSelect",theme);
     assert(await focused("#themeSelect"));
-    if (theme === "oled") {
+    if (theme === "dark") {
       assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).backgroundColor),"rgb(0, 0, 0)");
     }
     await click('[data-glass-style="'+glass+'"]');
@@ -72,7 +78,7 @@ module.exports = async function visualChecks(browser) {
       }));
     }
     for (const [i,part] of ["canvas","card","nav","park"].entries()) {
-      assert.equal(new Set(colors.map(row=>row[i])).size,i===0 && theme==="oled" ? 1 : 8, theme+" "+part);
+      assert.equal(new Set(colors.map(row=>row[i])).size,i===0 && theme==="dark" ? 1 : 8, theme+" "+part);
     }
     await click(".diagnostics-details summary");
     for (const view of ["settings","watching","resorts","explore"]) {
@@ -109,7 +115,11 @@ module.exports = async function visualChecks(browser) {
   assert.equal((await surface(".ride-card"))[0],"none");
   assert.match((await surface(".dashboard-condition-slot"))[0],/blur/);
   assert.match((await surface(".bottom-nav","::after"))[1],/gradient/);
+  await page.locator("html.lens-ready").waitFor({state:"attached"});
+  const photoURL = await page.locator(".dashboard-overview .park-photo img").evaluate(el=>el.src);
+  assert.equal((await surface(".dashboard-condition-slot","::before"))[1],`url("${photoURL}")`);
   await page.emulateMedia({contrast:"more",reducedMotion:"reduce"});
+  assert.equal(await page.locator(".dashboard-condition-slot").evaluate(el=>getComputedStyle(el,"::before").content),"none");
   for (const panel of [".bottom-nav",".park-strip",".dashboard-condition-slot",".ride-card",".resort-switch"]) {
     assert.deepEqual(await surface(panel),["none","none"],panel);
     assert.equal((await surface(panel,"::after"))[1],"none",panel);
@@ -165,6 +175,19 @@ module.exports = async function visualChecks(browser) {
       assert(Math.max(result.drift,result.offset,result.size)<1,glass+" "+width+" "+JSON.stringify(result));
     }
   }
+  // A device that saved the old True Black option keeps its watches and accent.
+  await page.evaluate(() => localStorage.setItem("parkpulse.rideWatcher.v1", JSON.stringify({
+    theme:"oled", activeView:"settings", accent:"violet", favorites:["6:0"],
+    rules:[{rideId:"6:0",parkId:6,rideName:"Space Mountain",threshold:25}]
+  })));
+  await page.reload();
+  assert.equal(await page.inputValue("#themeSelect"),"dark");
+  assert.equal(await page.getAttribute("html","data-accent"),"violet");
+  await page.selectOption("#themeSelect","light");
+  const saved = await page.evaluate(()=>JSON.parse(localStorage.getItem("parkpulse.rideWatcher.v1")));
+  assert.equal(saved.theme,"light");
+  assert.deepEqual(saved.favorites,["6:0"]);
+  assert.equal(saved.rules[0].threshold,25);
   assert.deepEqual(errors,[]);
   await context.close();
   console.log("PASS: responsive views, enlarged text, touch targets, accent colors, park emoji, interrupted navigation, reduced motion, search, closed park, keyboard and focus restoration");

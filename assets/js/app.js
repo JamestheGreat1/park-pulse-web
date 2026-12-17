@@ -1,8 +1,8 @@
-import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.1.6";
-import { store } from "./store.js?v=2.1.6";
-import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.1.6";
-import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.1.6";
-import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.1.6";
+import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.2.0";
+import { store } from "./store.js?v=2.2.0";
+import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.2.0";
+import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.2.0";
+import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.2.0";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -13,7 +13,7 @@ const installHelpSheet = $("#installHelpSheet");
 const installHelpBackdrop = $("#installHelpBackdrop");
 const pullRefresh = $("#pullRefresh");
 const pullRefreshLabel = $("#pullRefreshLabel");
-const APP_VERSION = "2.1.6";
+const APP_VERSION = "2.2.0";
 let installPrompt = null;
 let pushOn = false;
 let rulesSynced = false;
@@ -230,6 +230,58 @@ function sharedRidePwaHint(id) {
     <button type="button" data-shared-install>${action}</button>
   </aside>`;
 }
+// A small displacement texture describes the curved lip of the glass. Red
+// and green encode horizontal and vertical offsets. The center stays flat.
+// No photo pixels or user data are read, and there's no animation loop.
+function createGlassLens() {
+  const canvas = document.createElement("canvas");
+  const w = canvas.width = 360, h = canvas.height = 80;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const pixels = ctx.createImageData(w, h);
+  const radius = 24;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = x - Math.max(radius, Math.min(w - radius - 1, x));
+      const dy = y - Math.max(radius, Math.min(h - radius - 1, y));
+      const distance = Math.hypot(dx, dy);
+      const depth = Math.max(0, radius - distance);
+      const bend = depth < 12 ? 122 * (1 - depth / 12) ** 2 / distance : 0;
+      const i = (y * w + x) * 4;
+      pixels.data[i] = 128 - dx * bend;
+      pixels.data[i+1] = 128 - dy * bend;
+      pixels.data[i+3] = 255;
+    }
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const map = document.getElementById("glass-map");
+  const texture = new Image();
+  texture.onload = () => {
+    map.setAttribute("href", texture.src);
+    document.documentElement.classList.add("lens-ready");
+  };
+  texture.src = canvas.toDataURL();
+}
+
+let lensObserver;
+function frameGlassPhoto(overview) {
+  if (!window.ResizeObserver) return;
+  lensObserver?.disconnect();
+  const photo = overview.querySelector(".park-photo img");
+  if (!photo) return;
+  const panel = overview.querySelector(".dashboard-condition-slot");
+  // Sample the same crop as the hero, clipped to the inset glass edge.
+  lensObserver = new ResizeObserver(() => {
+    const box = panel.getBoundingClientRect();
+    const image = photo.getBoundingClientRect();
+    if (!box.width || !image.height) return;
+    panel.style.setProperty("--sample", photo.parentElement.style.getPropertyValue("--photo"));
+    panel.style.setProperty("--sample-size", `${image.width}px ${image.height}px`);
+    panel.style.setProperty("--sample-origin", `${image.left - box.left - 1}px ${image.top - box.top - 1}px`);
+  });
+  for (const el of [overview, panel, photo]) lensObserver.observe(el);
+}
+
 function parkIcon(park) {
   return `<span class="park-emoji" aria-hidden="true">${escapeHtml(park?.emoji || "🎢")}</span>`;
 }
@@ -243,7 +295,7 @@ const parkPhotos = {
 function parkScene(id, key = "overview") {
   const photo = parkPhotos[id];
   if (!photo) return '<span class="skyline" aria-hidden="true"></span>';
-  return `<span class="skyline park-photo" aria-hidden="true" data-photo="${id}" style="--photo:url('${photo}')">
+  return `<span class="skyline park-photo" aria-hidden="true" data-photo="${id}" style="--photo:url(&quot;${escapeHtml(new URL(photo, document.baseURI).href)}&quot;)">
     <img src="${photo}" decoding="async" alt="" fetchpriority="${key === "overview" ? "high" : "low"}">
   </span>`;
 }
@@ -805,15 +857,14 @@ function watchForServiceWorkerUpdate(registration) {
 function setTheme(systemChanged = false) {
   const state = store.snapshot;
   const root = document.documentElement;
-  const oled = state.theme === "oled";
-  const nextTheme = oled ? "dark" : state.theme;
+  const nextTheme = state.theme === "system"
+    ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+    : state.theme;
   const nextAccent = state.accent || "blue";
   const visualColorChanged =
-    root.dataset.oled !== String(oled) ||
     root.dataset.theme !== nextTheme ||
     root.dataset.accent !== nextAccent;
 
-  root.dataset.oled = String(oled);
   root.dataset.theme = nextTheme;
   root.dataset.accent = nextAccent;
 
@@ -1120,6 +1171,7 @@ function renderExplore() {
     </div>
     <div class="section-heading dashboard-ride-heading"><div class="park-heading-copy"><h2>Attractions</h2><span class="result-count" role="status" aria-label="Matching attractions"></span></div></div>
     <div class="ride-list">${rideListMarkup(state)}</div>`;
+  frameGlassPhoto($(".dashboard-overview", views.explore));
   updateResultCount();
 }
 function renderResorts() {
@@ -1336,7 +1388,7 @@ function renderSettings() {
     </section>
     <div class="settings-section-title" role="heading" aria-level="3">Customization</div>
     <section class="settings-group liquid-glass">
-      <label class="setting-row"><div><strong>Appearance</strong><small>True black keeps the canvas black behind the glass.</small></div><select id="themeSelect"><option value="system" ${state.theme === "system" ? "selected" : ""}>System</option><option value="dark" ${state.theme === "dark" ? "selected" : ""}>Dark</option><option value="oled" ${state.theme === "oled" ? "selected" : ""}>True black</option><option value="light" ${state.theme === "light" ? "selected" : ""}>Light</option></select></label>
+      <label class="setting-row"><div><strong>Appearance</strong><small>Follow your device, use true black in Dark, or choose a softer Light.</small></div><select id="themeSelect"><option value="system" ${state.theme === "system" ? "selected" : ""}>System</option><option value="dark" ${state.theme === "dark" ? "selected" : ""}>Dark</option><option value="light" ${state.theme === "light" ? "selected" : ""}>Light</option></select></label>
       <div class="setting-row accent-setting"><div><strong>Accent color</strong><small>Tint cards, backgrounds, controls and charts.</small></div><div class="accent-picker" role="group" aria-label="Accent color">${ACCENTS.map((accent) => `<button type="button" class="accent-swatch accent-${accent.id} ${state.accent === accent.id ? "active" : ""}" data-accent-choice="${accent.id}" aria-label="${accent.label}" aria-pressed="${state.accent === accent.id}"><span></span></button>`).join("")}</div></div>
       <div class="setting-row glass-style-setting"><div><strong>Glass style</strong><small>Choose a softer frosted look or the clearer refractive Liquid Glass effect.</small></div><div class="glass-style-picker" role="group" aria-label="Glass style"><button type="button" data-glass-style="frosted" aria-pressed="${glassStyleSetting() === "frosted"}" class="${glassStyleSetting() === "frosted" ? "active" : ""}">Frosted</button><button type="button" data-glass-style="liquid" aria-pressed="${glassStyleSetting() === "liquid"}" class="${glassStyleSetting() === "liquid" ? "active" : ""}">Liquid</button></div></div>
       <label class="setting-row local-time-setting"><div><strong>Use my local time</strong><small>Show park hours, event times, and history labels in this device’s time zone. Turn off to use each park’s local time.</small></div><span class="setting-switch"><input id="localTimeToggle" type="checkbox" ${state.useLocalTime ? "checked" : ""} aria-label="Use my local time"><span class="switch"></span></span></label>
@@ -2269,3 +2321,5 @@ async function init() {
   }, 60 * 1000);
 }
 init();
+// Decorative support must never prevent the app from starting.
+try { createGlassLens(); } catch { /* use the CSS glass fallback */ }

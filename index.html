@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f4f6fb">
+  <meta name="theme-color" content="#c6d2e1">
   <meta name="color-scheme" content="dark light">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -11,12 +11,20 @@
   <meta name="format-detection" content="telephone=no">
   <meta name="description" content="ParkPulse tracks ride waits, crowd pressure, and reopenings at Walt Disney World and Disneyland Resort so you don’t have to.">
   <title>ParkPulse</title>
-  <link rel="manifest" href="./manifest.webmanifest?v=2.1.6">
-  <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png?v=2.1.6">
-  <link rel="icon" href="./assets/icons/icon-192.png?v=2.1.6" sizes="192x192">
-  <link rel="stylesheet" href="./assets/css/app.css?v=2.1.6">
+  <link rel="manifest" href="./manifest.webmanifest?v=2.2.0">
+  <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png?v=2.2.0">
+  <link rel="icon" href="./assets/icons/icon-192.png?v=2.2.0" sizes="192x192">
+  <link rel="stylesheet" href="./assets/css/app.css?v=2.2.0">
 </head>
 <body>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute;width:0;height:0">
+    <defs>
+      <filter id="glass-lens" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+        <feImage id="glass-map" width="100%" height="100%" preserveAspectRatio="none" result="offsets"/>
+        <feDisplacementMap in="SourceGraphic" in2="offsets" scale="28" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+    </defs>
+  </svg>
   <div id="pullRefresh" class="pull-refresh" aria-hidden="true">
     <div class="pull-refresh-pill liquid-glass">
       <span class="pull-refresh-icon" aria-hidden="true">
@@ -29,7 +37,7 @@
     <a href="#mainContent" class="skip-link">Skip to content</a>
     <header class="topbar shell-width">
       <div class="brand-lockup">
-        <img class="brand-icon" src="./assets/icons/icon-192.png?v=2.1.6" alt="" width="44" height="44">
+        <img class="brand-icon" src="./assets/icons/icon-192.png?v=2.2.0" alt="" width="44" height="44">
         <div class="brand-copy"><h1>ParkPulse</h1><span class="brand-kicker">Ride watcher</span></div>
       </div>
       <nav class="bottom-nav liquid-glass" aria-label="Primary">
@@ -65,7 +73,7 @@
   <section id="installHelpSheet" class="install-help-sheet liquid-glass hidden" role="dialog" aria-modal="true" aria-labelledby="installHelpTitle" aria-hidden="true"></section>
   <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
   <noscript><div class="noscript">ParkPulse needs JavaScript to load live ride data and alerts.</div></noscript>
-  <script src="./assets/js/config.js?v=2.1.6"></script>
-  <script type="module" src="./assets/js/app.js?v=2.1.6"></script>
+  <script src="./assets/js/config.js?v=2.2.0"></script>
+  <script type="module" src="./assets/js/app.js?v=2.2.0"></script>
 </body>
 </html>

@@ -2,13 +2,19 @@
 
 **Less refreshing. More riding.**
 
-ParkPulse is the Disney theme-park wait-time app I wanted while actually in the parks. Version 2.1 keeps all six parks and adds a clearer, more colorful dashboard, with the useful stuff right up front.
+ParkPulse is the Disney theme-park wait-time app I wanted while actually in the parks. Version 2.2 puts your park, its current waits and a ride worth checking out right up front.
 
 Open it, see what looks good right now, save the rides you care about, and let ParkPulse keep an eye on the rest. The whole point is to spend less time staring at wait times and more time actually doing stuff.
 
 A short wait is not always a *good* wait. A 45-minute line can be great for one ride and terrible for another. ParkPulse tries to give that number some context.
 
-**[Open ParkPulse](https://app.useparkpulse.com/) · [Visit the site](https://useparkpulse.com/) · Version 2.1.6**
+**[Open ParkPulse](https://app.useparkpulse.com/) · [Visit the site](https://useparkpulse.com/) · Version 2.2.0**
+
+## New in 2.2.0
+
+Each of the six parks now has a photo I took there. Switch parks with the emoji buttons below the photo. The glass picks up your accent color, including on ride cards and the tab bar.
+
+Under **Settings → Customization**, choose System, Light or Dark. Dark uses a true-black background, and Light has a softer gray tint. Try Liquid for brighter edges or Frosted for a quieter look. Your saved appearance, watches and favorites carry over.
 
 ## New in 2.1.6
 

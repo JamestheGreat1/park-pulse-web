@@ -1,4 +1,4 @@
-import { PARKS, RESORTS, parksForResort, resortForPark } from "./catalog.js?v=2.1.6";
+import { PARKS, RESORTS, parksForResort, resortForPark } from "./catalog.js?v=2.2.0";
 
 const KEY = "parkpulse.rideWatcher.v1";
 
@@ -62,7 +62,8 @@ export class Store extends EventTarget {
     this.state = { ...defaults, ...saved };
     delete this.state.mustDo;
     if (typeof this.state.query !== "string") this.state.query = "";
-    if (!["system", "dark", "oled", "light"].includes(this.state.theme)) this.state.theme = "system";
+    if (this.state.theme === "oled") this.state.theme = "dark";
+    if (!["system", "dark", "light"].includes(this.state.theme)) this.state.theme = "system";
     // Dashboard options are presentation-only. Preserve existing watch IDs and settings.
     const savedDashboard = saved.dashboard && typeof saved.dashboard === "object" && !Array.isArray(saved.dashboard)
       ? saved.dashboard : {};

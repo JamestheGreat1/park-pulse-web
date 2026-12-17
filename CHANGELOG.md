@@ -1,3 +1,11 @@
+## 2.2.0 — 2026-12-17
+
+- Give all six parks photo headers, responsive layouts and emoji selectors.
+- Use true black for Dark and soften Light. System follows the device.
+- Bring accent colors to the cards, refine the glass edges and smooth out tab switching.
+- Improve keyboard navigation, large text and reduced motion and transparency support.
+- Cache photos separately so a missing image cannot block the app update. No Worker changes.
+
 ## 2.1.6 — 2026-12-12 (Worker 2.0.5 deploys separately)
 
 - Keep per-park refresh times, avoid repeat first-load requests and reduce idle watch sync traffic.

@@ -7,11 +7,11 @@
   color-scheme: light;
   /* Keep saturated glass tints separate from the accessible text colors. */
   --hue:#2684ff;
-  --base:#f6f7fa;
-  --surface:white;
-  --field:#f1f3f6;
-  --wash:6%;
-  --glow:18%;
+  --base:#d0d6df;
+  --surface:#e9ebef;
+  --field:#e1e5eb;
+  --wash:4%;
+  --glow:12%;
   --canvas:color-mix(in srgb,var(--hue) 6%,var(--base));
   --paper:color-mix(in srgb,var(--hue) var(--wash),var(--surface));
   --well:color-mix(in srgb,var(--hue) 8%,var(--field));
@@ -22,7 +22,7 @@
   --tint:color-mix(in srgb,var(--hue) 25%,var(--paper));
   --shade:color-mix(in srgb,var(--hue) 32%,#05070d);
   --ink: #141f35;
-  --muted: #455268;
+  --muted: #334157;
   --good: #075b40;
   --warn: #793e03;
   --bad: #992439;
@@ -47,22 +47,15 @@
 :is([data-accent="gold"],.accent-gold) { --day:#674300; --night:#ffe090; --hue:#ffb800 }
 .accent-blue { --day:#0749ac; --night:#a1cfff; --hue:#2684ff }
 :root[data-theme="dark"] {
-  color-scheme: dark;
-  --base:#090a0f; --surface:#13151b; --ink:#f8f9ff; --muted:#c6cbd6;
-  --wash:13%; --glow:26%;
-  --field:#21232b; --divider:#363840; --accent:var(--night); --on-accent:#10192b;
+  color-scheme:dark;
+  --canvas:#000; --surface:#101014; --field:#1a1a1e; --divider:#323236;
+  --ink:#fafafa; --muted:#c0c2cb; --wash:13%;
+  --accent:var(--night); --on-accent:#10192b;
   --good:#6fe0b3; --warn:#ffcb86; --bad:#ff9eab;
-  --shadow:0 3px 10px #0002;
+  --shadow:inset 0 1px 0 #ffffff0d;
 }
 @media (prefers-color-scheme:dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --base:#090a0f; --surface:#13151b; --ink:#f8f9ff; --muted:#c6cbd6;
-    --wash:13%; --glow:26%;
-    --field:#21232b; --divider:#363840; --accent:var(--night); --on-accent:#10192b;
-    --good:#6fe0b3; --warn:#ffcb86; --bad:#ff9eab;
-    --shadow:0 3px 10px #0002;
-  }
+  :root:not([data-theme]) { color-scheme:dark; --canvas:#000; --ink:white }
 }
 * { box-sizing:border-box }
 html { background:var(--canvas); scroll-padding-block:7rem calc(7rem + var(--bottom)); -webkit-text-size-adjust:100% }
@@ -549,15 +542,10 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
   .dashboard-pick-ride { gap:5px }
 }
 
-/* Black canvas is independent of the saved glass material and accent. */
-:root[data-oled="true"] {
-  --canvas:#000; --surface:#101014; --field:#1a1a1e; --divider:#323236;
-  --ink:#fafafa; --muted:#c0c2cb; --shadow:inset 0 1px 0 #ffffff0d;
-}
-:root[data-oled="true"] body::before,
-:root[data-oled="true"] .seasonal-layer::before,
-:root[data-oled="true"] .seasonal-layer::after { display:none }
-:root[data-oled="true"].season-active .seasonal-layer { background:none; opacity:.3 }
+:root[data-theme="dark"] body::before,
+:root[data-theme="dark"] .seasonal-layer::before,
+:root[data-theme="dark"] .seasonal-layer::after { display:none }
+:root[data-theme="dark"].season-active .seasonal-layer { background:none; opacity:.3 }
 
 /* A soft extension of the same photo fills the title side. Position the sharp
    original by its landmark, independent of how tall the metrics get. */
@@ -649,7 +637,7 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
         inset 0 -1px 2px #ffffff1a,0 6px 20px #03060e14;
   --sheen:radial-gradient(ellipse 82% 65% at 10% -13%,#ffffff30,transparent 80%),
           linear-gradient(132deg,#ffffff0c,transparent 36% 73%,#ffffff08);
-  --lens:radial-gradient(ellipse 78% 68% at 27% -15%,#ffffff58,transparent 80%),
+  --lens:radial-gradient(ellipse 60% 67% at 21% -16%,#ffffff60,transparent 80%),
          radial-gradient(ellipse 68% 52% at 76% 116%,color-mix(in srgb,var(--night) 35%,transparent),transparent),
          linear-gradient(115deg,#ffffff14,transparent 27% 70%,#ffffff0e);
   --bevel:inset 0 1px 2px #ffffff5c,inset 1px 0 3px #ffffff24,
@@ -689,6 +677,36 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
 }
 .dashboard-pick,.park-strip {
   --reflection:radial-gradient(ellipse at 0 0,color-mix(in srgb,var(--hue) 21%,transparent),transparent 77%);
+}
+
+/* Draw only the photograph through the lens. Type and focus rings remain sharp.
+   The normal blurred panel remains underneath on engines without SVG filters. */
+@supports (mask-composite:exclude) or (-webkit-mask-composite:xor) {
+  :root[data-preview-surface="liquid"].lens-ready .dashboard-overview:has(.park-photo) .dashboard-condition-slot::before {
+    content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+    background:var(--sample) var(--sample-origin) / var(--sample-size) no-repeat;
+    filter:url("#glass-lens") saturate(130%) blur(.6px);
+    opacity:.62; padding:7px;
+    --edge-mask:linear-gradient(90deg,transparent 39%,black 71%),
+                linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    -webkit-mask:var(--edge-mask); -webkit-mask-composite:source-in,xor;
+    mask:var(--edge-mask); mask-composite:intersect,exclude;
+  }
+}
+/* Use a backdrop displacement where the browser can filter live content.
+   A separate backdrop blur remains in place when URL filters are unsupported. */
+@supports (backdrop-filter:url("#glass-lens")) {
+  :root[data-preview-surface="liquid"].lens-ready .bottom-nav {
+    backdrop-filter:url("#glass-lens") blur(9px) saturate(180%);
+  }
+}
+:root[data-preview-surface="liquid"] .bottom-nav::before {
+  background:var(--lens),linear-gradient(135deg,#fff2,transparent 38% 66%,#fff1),var(--tint);
+  box-shadow:inset 0 1px 1px #fffe,inset 0 0 0 1px var(--edge),inset 2px 0 6px #fff3,
+    inset -2px -2px 4px #fff4,0 2px 7px #0003;
+}
+@media (prefers-contrast:more),(prefers-reduced-transparency:reduce),(forced-colors:active) {
+  :root[data-preview-surface].lens-ready #view-explore .dashboard-condition-slot::before { content:none }
 }
 
 /* Catch light at opposite corners. The mask cuts out the center so no white

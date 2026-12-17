@@ -1,8 +1,8 @@
-import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.2.3";
-import { store } from "./store.js?v=2.2.3";
-import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.2.3";
-import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.2.3";
-import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.2.3";
+import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.2.4";
+import { store } from "./store.js?v=2.2.4";
+import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.2.4";
+import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.2.4";
+import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.2.4";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -13,7 +13,7 @@ const installHelpSheet = $("#installHelpSheet");
 const installHelpBackdrop = $("#installHelpBackdrop");
 const pullRefresh = $("#pullRefresh");
 const pullRefreshLabel = $("#pullRefreshLabel");
-const APP_VERSION = "2.2.3";
+const APP_VERSION = "2.2.4";
 let installPrompt = null;
 let pushOn = false;
 let rulesSynced = false;
@@ -1807,13 +1807,14 @@ function openRide(id, trigger = null) {
   const model = ride || existing;
   sheet.scrollTop = 0;
   sheet.dataset.rideId = String(id);
+  delete sheet.dataset.detailsPending;
   sheetReturnFocus = trigger || document.activeElement;
   sheet.innerHTML = `<div class="sheet-handle"></div><div class="sheet-head"><div><span class="ride-land">${escapeHtml(model.land || parkName(model.parkId))}</span><h2 id="sheetTitle">${escapeHtml(rideDisplayName(model))}</h2></div><div class="sheet-actions"><button class="sheet-action" type="button" data-share-ride="${escapeHtml(id)}" aria-label="Share ${escapeHtml(rideDisplayName(model))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button><button class="sheet-close" type="button" data-close-sheet aria-label="Close">×</button></div></div>
     <div class="sheet-status"><span class="wait ${rideStatus(ride).stale ? "stale" : ride?.isOpen ? "open" : "closed"}">${escapeHtml(rideStatus(ride).wait)}</span><small>${escapeHtml(rideStatus(ride).label)}</small></div>
     ${sharedRidePwaHint(id)}
     ${ride ? `<div class="sheet-recommendation"><span>ParkPulse context</span><strong>${escapeHtml(recommendationReason(ride, store.snapshot))}</strong></div>` : ""}
     <div id="rideInsights" class="ride-insights"><span class="loading-label" role="status">Checking the trend data…</span><div class="placeholder" aria-hidden="true"><i></i><i></i><i></i></div></div>
-    <section class="ride-history"><div class="history-heading"><h3>Wait history</h3><select id="historyRange" aria-label="History range"><option value="today">Today</option><option value="7d">7 days</option><option value="30d">30 days</option></select></div><div id="rideHistory" aria-live="polite"></div></section>
+    <section class="ride-history"><div class="history-heading"><h3>Wait history</h3><select id="historyRange" aria-label="History range"><option value="today">Today</option><option value="7d">7 days</option><option value="30d">30 days</option></select></div><div id="rideHistory" aria-live="polite" tabindex="-1"></div></section>
     <form id="watchForm">
       <label class="toggle-row"><div><strong>Notify when it reopens</strong><small>Useful when a ride goes down.</small></div><input id="reopenToggle" type="checkbox" ${existing?.reopen !== false ? "checked" : ""}><span class="switch"></span></label>
       <div class="threshold-block"><div class="threshold-head"><div><strong>Wait-time target</strong><small>Buzz me when the wait drops to this or better:</small></div><button id="thresholdToggle" aria-label="Wait-time target" aria-controls="thresholdControls" class="mini-toggle ${existing?.threshold ? "active" : ""}" type="button">${existing?.threshold ? "On" : "Off"}</button></div><div id="thresholdControls" class="threshold-controls ${existing?.threshold ? "" : "disabled"}"><button type="button" aria-label="Decrease target by five minutes" data-step="-5">−</button><output id="thresholdValue">${existing?.threshold || 30}</output><span>min</span><button type="button" aria-label="Increase target by five minutes" data-step="5">+</button></div></div>
@@ -1874,13 +1875,42 @@ function openRide(id, trigger = null) {
     else if (await safeSync()) toast("Watch saved");
   };
 }
+// Refresh just the read-only fields. Reopening the sheet would discard the
+// selected chart range, scroll position and unsaved alert settings.
+function refreshOpenRide() {
+  if (sheet.classList.contains("hidden")) return;
+  const id = sheet.dataset.rideId;
+  const ride = rideData.rideById(id);
+  const status = rideStatus(ride);
+  const wait = $(".sheet-status .wait", sheet);
+  wait.textContent = status.wait;
+  wait.className = "wait " + (status.stale ? "stale" : ride?.isOpen ? "open" : "closed");
+  $(".sheet-status small", sheet).textContent = status.label;
+  const reason = $(".sheet-recommendation strong", sheet);
+  if (reason) reason.textContent = recommendationReason(ride);
+  if (document.hidden || !navigator.onLine) {
+    sheet.dataset.detailsPending = "true";
+    return;
+  }
+  delete sheet.dataset.detailsPending;
+  if (!$("#rideInsights .placeholder", sheet)) void loadRideInsights(id);
+  const history = $("#rideHistory", sheet);
+  if (!history.hasAttribute("aria-busy")) void loadRideHistory(id, $("#historyRange", sheet).value);
+}
+
+let insightRequest = 0;
 async function loadRideInsights(id) {
+  const request = ++insightRequest;
   const host = $("#rideInsights");
   const data = await fetchRideInsights(id);
-  if (!host?.isConnected || sheet.dataset.rideId !== String(id) || sheet.classList.contains("hidden")) return;
+  if (request !== insightRequest || !host?.isConnected || sheet.dataset.rideId !== String(id) || sheet.classList.contains("hidden")) return;
 
-  animateEntry(host);
-  if (!data?.available) {
+  if ($(".placeholder", host)) animateEntry(host);
+  if (!data) {
+    host.textContent = "Trend data couldn’t load.";
+    return;
+  }
+  if (!data.available) {
     host.innerHTML = '<span class="insight-loading">Still building enough history for this ride. Give it a little time.</span>';
     return;
   }
@@ -1911,12 +1941,29 @@ let historyRequest = 0;
 async function loadRideHistory(id, range = "today") {
   const request = ++historyRequest;
   const host = $("#rideHistory");
-  host.innerHTML = '<span class="loading-label">Loading shared history…</span><div class="placeholder" aria-hidden="true"><i></i><i></i><i></i></div>';
+  const keepChart = host.dataset.range === range && $(".history-chart", host);
+  host.setAttribute("aria-busy", "true");
+  $(".history-error", host)?.remove();
+  if (!keepChart) host.innerHTML = '<span class="loading-label">Loading shared history…</span><div class="placeholder" aria-hidden="true"><i></i><i></i><i></i></div>';
   const data = await fetchRideHistory(id, range);
-  if (request !== historyRequest || !host.isConnected || sheet.dataset.rideId !== String(id)) return;
-  animateEntry(host);
-  if (!data) { host.textContent = "History couldn’t load. Try another range or reopen this ride."; return; }
-  const points = (Array.isArray(data.points) ? data.points : [])
+  if (request !== historyRequest || !host.isConnected || sheet.dataset.rideId !== String(id) ||
+      sheet.classList.contains("hidden")) return;
+  host.removeAttribute("aria-busy");
+  if (!keepChart) animateEntry(host);
+  if (!Array.isArray(data?.points) || (data.range && data.range !== range) ||
+      (data.rideId && String(data.rideId) !== String(id))) {
+    if (!keepChart) host.replaceChildren();
+    const message = keepChart ? "Couldn’t refresh. Showing the previous chart." : "History couldn’t load.";
+    host.insertAdjacentHTML("beforeend", `<div class="history-error"><span>${message}</span>
+      <button type="button" class="setting-action">Retry history</button></div>`);
+    $(".history-error button", host).onclick = () => {
+      host.focus({preventScroll:true});
+      void loadRideHistory(id, range);
+    };
+    return;
+  }
+  host.dataset.range = range;
+  const points = data.points
     .map(point => ({ ...point, time: Date.parse(point?.observedAt) }))
     .filter(point => Number.isFinite(point.time));
   const open = points.filter(p => p.isOpen && Number.isFinite(p.waitTime));
@@ -2408,6 +2455,9 @@ async function init() {
       const last = Date.parse(rideData.checkedAt(store.snapshot.selectedParkId));
       if (!rideData.refreshing && navigator.onLine && (!last || Date.now() - last >= 300000)) {
         void refreshRelevantParks();
+      } else if (navigator.onLine && !rideData.refreshing && !sheet.classList.contains("hidden") &&
+                 (sheet.dataset.detailsPending || $(".history-error", sheet))) {
+        refreshOpenRide();
       }
       refreshBackendState();
       refreshAnalyticsState();
@@ -2420,6 +2470,7 @@ async function init() {
     $("#refreshButton").setAttribute("aria-busy", "false");
     const wasLoading = $(".ride-list .placeholder", views.explore);
     keepListPosition(renderRideDataUpdate);
+    refreshOpenRide();
     if (wasLoading && $(".ride-card", views.explore)) animateEntry($(".ride-list", views.explore));
     renderStatusBanner();
   });

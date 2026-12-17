@@ -4,7 +4,7 @@ import { disneylandRidesForPark } from "./disneyland-rides.js";
 import { liveRideDisplayName } from "./live-ride-names.js";
 import { ensureAlertQueueSchema, enqueueRideAlerts, processPendingRideAlerts, pruneExpiredRideAlerts } from "./alert-queue.js";
 
-const VERSION = "2.0.5";
+const VERSION = "2.0.6";
 const NOTIFICATION_COOLDOWN_MS = 30 * 60 * 1000;
 const LIVE_FRESHNESS_MS = 15 * 60 * 1000;
 const BASELINE_REFRESH_MS = 24 * 60 * 60 * 1000;
@@ -2723,12 +2723,14 @@ async function getRideHistory(env, rideKey, range, now = Date.now()) {
   const catalog = catalogRideByKey(rideKey);
   const timeZone = parkTimezone(catalog?.parkId);
   const start = range === "today" ? parkDayStartMs(new Date(now), timeZone) : now - (range === "7d" ? 7 : 30) * 86400000;
-  const rows = await env.DB.prepare(`SELECT h.wait_time,h.is_open,h.observed_at FROM ride_history h
-    JOIN (SELECT MAX(observed_at) AS stamp FROM ride_history
-      WHERE ride_key = ? AND observed_at >= ? AND observed_at <= ?
-      GROUP BY CAST(observed_at / ? AS INTEGER)) buckets ON h.observed_at = buckets.stamp
-    WHERE h.ride_key = ? ORDER BY h.observed_at LIMIT 1441`)
-    .bind(rideKey, start, now, bucketMinutes * 60000, rideKey).all();
+  // SQLite takes the other columns from the row with the sole MAX().
+  // (ride_key, observed_at) is unique, so there are no ties. Joining these
+  // buckets back to history can rescan the entire range for each sample.
+  const rows = await env.DB.prepare(`SELECT wait_time,is_open,MAX(observed_at) AS observed_at
+    FROM ride_history WHERE ride_key = ? AND observed_at >= ? AND observed_at <= ?
+    GROUP BY CAST(observed_at / ? AS INTEGER)
+    ORDER BY observed_at LIMIT 1441`)
+    .bind(rideKey, start, now, bucketMinutes * 60000).all();
   return { rideId: rideKey, range, timezone: timeZone, bucketMinutes,
     startAt: new Date(start).toISOString(), endAt: new Date(now).toISOString(),
     points: (rows.results || []).map(row => ({ observedAt: new Date(row.observed_at).toISOString(),

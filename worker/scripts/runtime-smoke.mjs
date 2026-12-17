@@ -69,6 +69,23 @@ try {
   assert.equal(park.rides.length,21);
   assert.equal(park.rides.find(r=>r.id==="mk:space-mountain").waitTime,25);
   await check("/api/ride/mk:space-mountain/insights",200);
+  // Use complete buckets in the past so collection timing cannot change the result.
+  const start = Math.floor(Date.now()/1800000)*1800000 - 3600000;
+  const key = "epcot:cosmic-rewind";
+  const sample = db.prepare("INSERT INTO ride_history (ride_key,park_id,wait_time,is_open,source,observed_at) VALUES (?,5,?,?,'test',?)");
+  await db.batch([
+    sample.bind(key,75,1,start),
+    sample.bind(key,45,1,start+300000),
+    sample.bind(key,null,0,start+1800000),
+    sample.bind("epcot:other",90,1,start+300000)
+  ]);
+  for (const range of ["7d","30d"]) {
+    const history = await check("/api/ride/epcot%3Acosmic-rewind/history?range="+range,200);
+    assert.equal(history.rideId,key);
+    assert.equal(history.range,range);
+    assert.deepEqual(history.points.map(p=>[p.waitTime,p.isOpen]),[[45,true],[null,false]]);
+  }
+  console.log("PASS: D1 history buckets retain the most recent sample and closures");
   await check("/health",200);
   console.log("PASS: bundled Worker, local D1, encrypted push, cooldown, unsubscribe, fallback feed");
 } finally {

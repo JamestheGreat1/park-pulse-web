@@ -297,5 +297,6 @@ const { chromium } = require(require.resolve('playwright', { paths: [process.env
     assert.deepEqual(stagedErrors,[]);
     await stage.close();
     await require("./visual-checks.cjs")(browser);
+    await require("./history-refresh.cjs")(browser);
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

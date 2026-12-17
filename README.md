@@ -8,7 +8,13 @@ Open it, see what looks good right now, save the rides you care about, and let P
 
 A short wait is not always a *good* wait. A 45-minute line can be great for one ride and terrible for another. ParkPulse tries to give that number some context.
 
-**[Open ParkPulse](https://app.useparkpulse.com/) · [Visit the site](https://useparkpulse.com/) · Version 2.2.3**
+**[Open ParkPulse](https://app.useparkpulse.com/) · [Visit the site](https://useparkpulse.com/) · Version 2.2.4**
+
+## New in 2.2.4
+
+Leave a ride open and its wait, trend and history will update with the park. You can keep editing a watch while that happens. If a chart fails to refresh, ParkPulse keeps the last chart for that range and lets you tap **Retry history**.
+
+Worker 2.0.6 speeds up history requests for Today, 7 days and 30 days. No database migration is needed.
 
 ## New in 2.2.0
 

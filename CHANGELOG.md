@@ -1,3 +1,9 @@
+## 2.2.4 — 2026-12-17 (Worker 2.0.6)
+
+- Refresh the current wait, status, trend and selected history range while a ride is open. Keep unsaved watch settings in place.
+- Keep the previous chart visible if a refresh fails for the same range. Use **Retry history** to try again without closing the ride.
+- Read the latest sample in each time interval in a single database pass. The Worker update needs no database migration.
+
 ## 2.2.3 — 2026-12-17
 
 - Let switches and the selected tab or park stretch gently as they move.

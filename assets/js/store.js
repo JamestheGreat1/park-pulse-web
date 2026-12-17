@@ -1,4 +1,4 @@
-import { PARKS, RESORTS, parksForResort, resortForPark } from "./catalog.js?v=2.2.3";
+import { PARKS, RESORTS, parksForResort, resortForPark } from "./catalog.js?v=2.2.4";
 
 const KEY = "parkpulse.rideWatcher.v1";
 

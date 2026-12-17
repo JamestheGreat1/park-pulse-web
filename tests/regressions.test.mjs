@@ -557,6 +557,44 @@ test('history keeps zero waits, null waits, and closures distinct and bounds que
   assert.match(query,/LIMIT 1441/);
 });
 
+test('history reads one indexed range and keeps the last sample in each bucket', async t => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec(`CREATE TABLE ride_history (
+    ride_key TEXT, wait_time INTEGER, is_open INTEGER, observed_at INTEGER,
+    PRIMARY KEY(ride_key, observed_at)
+  )`);
+  const insert = db.prepare('INSERT INTO ride_history VALUES (?,?,?,?)');
+  const key = 'epcot:cosmic-rewind';
+  const now = 30*86400000;
+  for (let stamp = 0; stamp <= now; stamp += 300000) {
+    insert.run(key, (stamp/300000)%100, 1, stamp);
+  }
+  insert.run('epcot:other', 400, 1, now);
+  insert.run(key, null, 0, 1799999);
+  insert.run(key, 0, 1, 3599999);
+  insert.run(key, 400, 1, now+1);
+  function prepare(sql) {
+    return { bind(...args) {
+      const plan = db.prepare('EXPLAIN QUERY PLAN '+sql).all(...args);
+      assert.equal(plan.filter(row => /SEARCH|SCAN/.test(row.detail)).length,1);
+      assert.match(plan.map(row=>row.detail).join(' '),/SEARCH ride_history/);
+      return { all: () => ({results:db.prepare(sql).all(...args)}) };
+    }};
+  }
+  const env = { DB:{prepare} };
+  const history = vm.runInNewContext(section('async function getRideHistory(', 'async function getRideInsights(') +
+    ';getRideHistory', {catalogRideByKey:()=>({parkId:5}),parkTimezone:()=>'America/New_York'});
+  const {points} = await history(env,key,'30d',now);
+  assert.equal(points.length,1441);
+  assert.equal(points[0].isOpen,false);
+  assert.equal(points[0].waitTime,null);
+  assert.equal(points[1].waitTime,0);
+  assert.equal(points[2].waitTime,17);
+  assert.equal(points.at(-1).waitTime,40);
+});
+
 test('notification schema and scheduler health from 1.6.6 remain intact', async () => {
   let schema;
   const context=vm.createContext({Date,Number,ensureAlertQueueSchema:async()=>{},env:{DB:{prepare:sql=>sql,batch:async statements=>{schema=statements}}}});

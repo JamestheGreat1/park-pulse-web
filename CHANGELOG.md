@@ -1,3 +1,8 @@
+## 2.2.2 — 2026-12-17
+
+- Keep settings controls in place during background updates so the next tap still works after using a dropdown.
+- Check dropdowns, ride list position and park selection in WebKit.
+
 ## 2.2.1 — 2026-12-17
 
 - Slide the selected park highlight like the tab bar, respecting Reduce Motion.

@@ -54,6 +54,18 @@ async function check(browser, width, colorScheme) {
     await tap("#nav-settings");
     await choose("#themeSelect",colorScheme);
     await choose("#dashboardDensitySelect","comfortable");
+    // A refresh while a select has focus used to replace its next tap
+    // target as soon as the select blurred. Check the very first tap.
+    const toggle = page.locator("#dashboardWorthToggle");
+    const original = await toggle.isChecked();
+    await page.locator("#themeSelect").focus();
+    await page.evaluate(()=>document.querySelector("#refreshButton").click());
+    await page.locator('#refreshButton[aria-busy="false"]').waitFor();
+    await toggle.evaluate(el=>el.scrollIntoView({block:"center"}));
+    await press(toggle);
+    assert.equal(await toggle.isChecked(), !original, "First tap after refresh was lost");
+    await press(toggle);
+    assert.equal(await toggle.isChecked(), original);
     await tap("#nav-explore");
     await choose("#sortSelect","wait");
     await page.locator("#sortSelect").focus();

@@ -1,8 +1,8 @@
-import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.2.1";
-import { store } from "./store.js?v=2.2.1";
-import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.2.1";
-import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.2.1";
-import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.2.1";
+import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.2.2";
+import { store } from "./store.js?v=2.2.2";
+import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.2.2";
+import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.2.2";
+import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.2.2";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -13,7 +13,7 @@ const installHelpSheet = $("#installHelpSheet");
 const installHelpBackdrop = $("#installHelpBackdrop");
 const pullRefresh = $("#pullRefresh");
 const pullRefreshLabel = $("#pullRefreshLabel");
-const APP_VERSION = "2.2.1";
+const APP_VERSION = "2.2.2";
 let installPrompt = null;
 let pushOn = false;
 let rulesSynced = false;
@@ -1249,13 +1249,6 @@ async function refreshAnalyticsState() {
 
 function renderSettings() {
   const focusedSetting = views.settings.contains(document.activeElement) ? document.activeElement : null;
-  // Background health checks can finish while a native settings picker is open.
-  if (focusedSetting?.matches("select")) {
-    focusedSetting.onblur = () => queueMicrotask(() => {
-      if (focusedSetting.isConnected) { renderSettings(); bindDynamic(); }
-    });
-    return;
-  }
   const state = store.snapshot;
   const permission = "Notification" in window ? Notification.permission : "unsupported";
   const platform = platformInfo();
@@ -1401,33 +1394,16 @@ function renderSettings() {
     : backendState?.ok === false ? "Unavailable" : "Checking";
   const historySummaryTone = historySummaryLabel === "Healthy" ? "good" : ["Needs attention","Unavailable"].includes(historySummaryLabel) ? "bad" : "";
 
-  views.settings.innerHTML = `
-    <div class="page-heading"><span class="eyebrow">ParkPulse</span><h2>Settings</h2><p>Customize your dashboard, appearance and alerts.</p></div>
-    <section class="settings-group liquid-glass">
+  const pushGroup = `
+    <section class="settings-group liquid-glass" data-settings-push>
       <div class="setting-row"><div><strong>Push notifications</strong><small>${escapeHtml(pushCopy)}</small></div>${pushAction}</div>
       ${pushOn ? `<div class="setting-row"><div><strong>Test notification</strong><small>Make sure push is actually working on this device.</small></div><button type="button" data-test-push class="setting-action">Send test</button></div>` : ""}
       ${stagingAlertTests}
       ${scheduledProbe}
       ${liveProbe}
       ${installRow}
-    </section>
-    <div class="settings-section-title" role="heading" aria-level="3">Dashboard</div>
-    <section class="settings-group liquid-glass">
-      <label class="setting-row"><div><strong>Layout density</strong><small>Compact shows more rides at a glance.</small></div><select id="dashboardDensitySelect"><option value="compact" ${state.dashboard.density === "compact" ? "selected" : ""}>Compact</option><option value="comfortable" ${state.dashboard.density === "comfortable" ? "selected" : ""}>Comfortable</option></select></label>
-      <label class="setting-row"><div><strong>Worth a Look</strong><small>Show one suggested attraction on Explore.</small></div><span class="setting-switch"><input id="dashboardWorthToggle" type="checkbox" ${state.dashboard.showWorth ? "checked" : ""} aria-label="Show Worth a Look"><span class="switch"></span></span></label>
-      <label class="setting-row"><div><strong>Watch previews</strong><small>Only appears when you have active watches.</small></div><span class="setting-switch"><input id="dashboardWatchesToggle" type="checkbox" ${state.dashboard.showWatches ? "checked" : ""} aria-label="Show active watch previews"><span class="switch"></span></span></label>
-      <label class="setting-row"><div><strong>Park hours</strong><small>Show today's hours on the park overview.</small></div><span class="setting-switch"><input id="dashboardHoursToggle" type="checkbox" ${state.dashboard.showHours ? "checked" : ""} aria-label="Show park hours"><span class="switch"></span></span></label>
-      <label class="setting-row"><div><strong>Crowd pressure</strong><small>Show the estimate when enough reliable data exists.</small></div><span class="setting-switch"><input id="dashboardCrowdToggle" type="checkbox" ${state.dashboard.showCrowd ? "checked" : ""} aria-label="Show crowd pressure"><span class="switch"></span></span></label>
-    </section>
-    <div class="settings-section-title" role="heading" aria-level="3">Customization</div>
-    <section class="settings-group liquid-glass">
-      <label class="setting-row"><div><strong>Appearance</strong><small>Follow your device, use true black in Dark, or choose a softer Light.</small></div><select id="themeSelect"><option value="system" ${state.theme === "system" ? "selected" : ""}>System</option><option value="dark" ${state.theme === "dark" ? "selected" : ""}>Dark</option><option value="light" ${state.theme === "light" ? "selected" : ""}>Light</option></select></label>
-      <div class="setting-row accent-setting"><div><strong>Accent color</strong><small>Tint cards, backgrounds, controls and charts.</small></div><div class="accent-picker" role="group" aria-label="Accent color">${ACCENTS.map((accent) => `<button type="button" class="accent-swatch accent-${accent.id} ${state.accent === accent.id ? "active" : ""}" data-accent-choice="${accent.id}" aria-label="${accent.label}" aria-pressed="${state.accent === accent.id}"><span></span></button>`).join("")}</div></div>
-      <div class="setting-row glass-style-setting"><div><strong>Glass style</strong><small>Choose a softer frosted look or the clearer refractive Liquid Glass effect.</small></div><div class="glass-style-picker" role="group" aria-label="Glass style"><button type="button" data-glass-style="frosted" aria-pressed="${glassStyleSetting() === "frosted"}" class="${glassStyleSetting() === "frosted" ? "active" : ""}">Frosted</button><button type="button" data-glass-style="liquid" aria-pressed="${glassStyleSetting() === "liquid"}" class="${glassStyleSetting() === "liquid" ? "active" : ""}">Liquid</button></div></div>
-      <label class="setting-row local-time-setting"><div><strong>Use my local time</strong><small>Show park hours, event times, and history labels in this device’s time zone. Turn off to use each park’s local time.</small></div><span class="setting-switch"><input id="localTimeToggle" type="checkbox" ${state.useLocalTime ? "checked" : ""} aria-label="Use my local time"><span class="switch"></span></span></label>
-      <label class="setting-row seasonal-effects-setting"><div><strong>Seasonal effects</strong><small>Automatically adds subtle holiday ambience when the season rolls around.</small></div><span class="setting-switch"><input id="seasonalEffectsToggle" type="checkbox" ${seasonalEffectsEnabled() ? "checked" : ""} aria-label="Seasonal effects"><span class="switch"></span></span></label>
-    </section>
-    <div class="settings-section-title" role="heading" aria-level="3">Status</div>
+    </section>`;
+  const statusGroup = `
     <section class="settings-group liquid-glass status-diagnostics status-summary">
       <div class="setting-row"><div><strong>System</strong><small>${escapeHtml(systemCopy)}</small></div><span class="health-pill ${systemTone}">${escapeHtml(systemLabel)}</span></div>
       <div class="setting-row"><div><strong>Notifications</strong><small>${escapeHtml(notificationsCopy)}</small></div><span class="health-pill ${notificationsTone}">${escapeHtml(notificationsLabel)}</span></div>
@@ -1445,10 +1421,54 @@ function renderSettings() {
           <div class="setting-row"><div><strong>Diagnostics</strong><small>Copies basic status. No secrets or push keys.</small></div><button type="button" data-copy-diagnostics class="setting-action">Copy</button></div>
         </div>
       </details>
+    </section>`;
+
+  // A health check can finish between pointerdown and click. Keep the
+  // preference controls mounted so a picker or the next tap isn't lost.
+  const pushSection = $("[data-settings-push]", views.settings);
+  if (pushSection) {
+    const statusSection = $(".status-summary", views.settings);
+    for (const [section, markup] of [[pushSection, pushGroup], [statusSection, statusGroup]]) {
+      const template = document.createElement("template");
+      template.innerHTML = markup;
+      const next = template.content.firstElementChild;
+      if (!section.isEqualNode(next)) section.replaceWith(next);
+    }
+    for (const button of $$("[data-accent-choice]", views.settings)) {
+      const active = button.dataset.accentChoice === state.accent;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    }
+    if (focusedSetting && !focusedSetting.isConnected) {
+      replacementFor(focusedSetting)?.focus({ preventScroll:true });
+    }
+    return;
+  }
+
+  views.settings.innerHTML = `
+    <div class="page-heading"><span class="eyebrow">ParkPulse</span><h2>Settings</h2><p>Customize your dashboard, appearance and alerts.</p></div>
+    ${pushGroup}
+    <div class="settings-section-title" role="heading" aria-level="3">Dashboard</div>
+    <section class="settings-group liquid-glass">
+      <label class="setting-row"><div><strong>Layout density</strong><small>Compact shows more rides at a glance.</small></div><select id="dashboardDensitySelect"><option value="compact" ${state.dashboard.density === "compact" ? "selected" : ""}>Compact</option><option value="comfortable" ${state.dashboard.density === "comfortable" ? "selected" : ""}>Comfortable</option></select></label>
+      <label class="setting-row"><div><strong>Worth a Look</strong><small>Show one suggested attraction on Explore.</small></div><span class="setting-switch"><input id="dashboardWorthToggle" type="checkbox" ${state.dashboard.showWorth ? "checked" : ""} aria-label="Show Worth a Look"><span class="switch"></span></span></label>
+      <label class="setting-row"><div><strong>Watch previews</strong><small>Only appears when you have active watches.</small></div><span class="setting-switch"><input id="dashboardWatchesToggle" type="checkbox" ${state.dashboard.showWatches ? "checked" : ""} aria-label="Show active watch previews"><span class="switch"></span></span></label>
+      <label class="setting-row"><div><strong>Park hours</strong><small>Show today's hours on the park overview.</small></div><span class="setting-switch"><input id="dashboardHoursToggle" type="checkbox" ${state.dashboard.showHours ? "checked" : ""} aria-label="Show park hours"><span class="switch"></span></span></label>
+      <label class="setting-row"><div><strong>Crowd pressure</strong><small>Show the estimate when enough reliable data exists.</small></div><span class="setting-switch"><input id="dashboardCrowdToggle" type="checkbox" ${state.dashboard.showCrowd ? "checked" : ""} aria-label="Show crowd pressure"><span class="switch"></span></span></label>
     </section>
+    <div class="settings-section-title" role="heading" aria-level="3">Customization</div>
+    <section class="settings-group liquid-glass">
+      <label class="setting-row"><div><strong>Appearance</strong><small>Follow your device, use true black in Dark, or choose a softer Light.</small></div><select id="themeSelect"><option value="system" ${state.theme === "system" ? "selected" : ""}>System</option><option value="dark" ${state.theme === "dark" ? "selected" : ""}>Dark</option><option value="light" ${state.theme === "light" ? "selected" : ""}>Light</option></select></label>
+      <div class="setting-row accent-setting"><div><strong>Accent color</strong><small>Tint cards, backgrounds, controls and charts.</small></div><div class="accent-picker" role="group" aria-label="Accent color">${ACCENTS.map((accent) => `<button type="button" class="accent-swatch accent-${accent.id} ${state.accent === accent.id ? "active" : ""}" data-accent-choice="${accent.id}" aria-label="${accent.label}" aria-pressed="${state.accent === accent.id}"><span></span></button>`).join("")}</div></div>
+      <div class="setting-row glass-style-setting"><div><strong>Glass style</strong><small>Choose a softer frosted look or the clearer refractive Liquid Glass effect.</small></div><div class="glass-style-picker" role="group" aria-label="Glass style"><button type="button" data-glass-style="frosted" aria-pressed="${glassStyleSetting() === "frosted"}" class="${glassStyleSetting() === "frosted" ? "active" : ""}">Frosted</button><button type="button" data-glass-style="liquid" aria-pressed="${glassStyleSetting() === "liquid"}" class="${glassStyleSetting() === "liquid" ? "active" : ""}">Liquid</button></div></div>
+      <label class="setting-row local-time-setting"><div><strong>Use my local time</strong><small>Show park hours, event times, and history labels in this device’s time zone. Turn off to use each park’s local time.</small></div><span class="setting-switch"><input id="localTimeToggle" type="checkbox" ${state.useLocalTime ? "checked" : ""} aria-label="Use my local time"><span class="switch"></span></span></label>
+      <label class="setting-row seasonal-effects-setting"><div><strong>Seasonal effects</strong><small>Automatically adds subtle holiday ambience when the season rolls around.</small></div><span class="setting-switch"><input id="seasonalEffectsToggle" type="checkbox" ${seasonalEffectsEnabled() ? "checked" : ""} aria-label="Seasonal effects"><span class="switch"></span></span></label>
+    </section>
+    <div class="settings-section-title" role="heading" aria-level="3">Status</div>
+    ${statusGroup}
     <section class="settings-group liquid-glass"><div class="about-row"><strong>Data</strong><p>ThemeParks.wiki is the main live feed. Queue-Times only steps in when a ride is missing. If the data is stale, ParkPulse says so instead of pretending it’s live.</p><a href="https://www.themeparks.wiki/" target="_blank" rel="noopener noreferrer">ThemeParks.wiki ↗</a> · <a href="https://queue-times.com/" target="_blank" rel="noopener noreferrer">Queue-Times ↗</a></div></section>
     <p class="fine-print">ParkPulse is an independent project and is not affiliated with or endorsed by Disney.</p>`;
-  if (focusedSetting) replacementFor(focusedSetting)?.focus({ preventScroll: true });
+
 }
 function updateWatchBadge() {
   const n = store.snapshot.rules.length;

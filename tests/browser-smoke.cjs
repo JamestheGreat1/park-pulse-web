@@ -283,5 +283,6 @@ const { chromium } = require(require.resolve('playwright', { paths: [process.env
     assert(requestedParks.includes(16) && requestedParks.includes(17));
     assert.deepEqual(stagedErrors,[]);
     await stage.close();
+    await require("./visual-checks.cjs")(browser);
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

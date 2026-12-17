@@ -12,7 +12,7 @@ function functionBody(source, name) {
   return source.slice(start, next < 0 ? source.length : next);
 }
 
-test("stable dashboard preserves approved layout and park-state behavior", () => {
+test("responsive dashboard preserves park-state behavior and both layout modes", () => {
   const app = read("assets/js/app.js");
   const preview = read("preview-2-1/assets/js/app.js");
   const shared = [
@@ -30,13 +30,13 @@ test("stable dashboard preserves approved layout and park-state behavior", () =>
   assert.match(app, /function watchDisplayName\(/);
   assert.match(app, /watchDisplayName\(rule, ride\)/);
   const css = read("assets/css/app.css");
-  assert(css.startsWith(read("preview-2-1/assets/css/app.css")),
-    "Stable dashboard must retain the approved styles before its overrides");
+  // The previous pixel design has been retired. browser-smoke checks actual column bounds.
   const explore = functionBody(app, "renderExplore");
   for (const name of ["dashboard-intro-grid", "dashboard-overview-stack", "dashboard-actions-stack"])
     assert(explore.includes(name), "Missing desktop layout wrapper: " + name);
-  assert.match(css, /@media\(min-width:1024px\)\{/);
-  assert.match(css, /#view-explore \.dashboard-intro-grid,\s*#view-explore \.dashboard-overview-stack,\s*#view-explore \.dashboard-actions-stack\{display:contents\}/);
+  assert.match(css, /\.dashboard-intro-grid\s*\{\s*display:contents/);
+  assert.match(css, /@media \(min-width:[^)]+\)\s*\{\s*\.dashboard-intro-grid\s*\{\s*display:grid/);
+  assert.match(explore, /parkScene\(state.selectedParkId\)/);
 });
 
 test("2.1 keeps existing watch and preference keys, and normal push functionality", () => {

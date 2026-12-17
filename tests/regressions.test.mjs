@@ -185,7 +185,7 @@ test('startup binds navigation and renders before pending diagnostics or registr
   let rendered = false;
   const nav = { dataset: { viewTarget: 'explore' } };
   const context = vm.createContext({
-    setTheme() {}, setupLiquidGlassMotion() {}, setupPullToRefresh() {},
+    setTheme() {}, setupPullToRefresh() {},
     setupSheetDismissGesture() {}, renderStatusBanner() {},
     navigator: { serviceWorker: { addEventListener() {}, register: () => new Promise(() => {}) } },
     watchForServiceWorkerUpdate() {}, backendHealth: () => new Promise(() => {}), fetchAnalyticsStatus: () => new Promise(() => {}),
@@ -620,7 +620,7 @@ test('removed For Me sort migrates back to Best Now', () => {
 
 test('condensed Status keeps four summary rows and expandable diagnostics', () => {
   const settings = app.slice(app.indexOf('function renderSettings('), app.indexOf('function updateWatchBadge('));
-  assert.match(settings, /<div class="settings-section-title">Status<\/div>/);
+  assert.match(settings, /<div class="settings-section-title" role="heading" aria-level="3">Status<\/div>/);
   assert.match(settings, /<strong>System<\/strong>/);
   assert.match(settings, /<strong>Notifications<\/strong>/);
   assert.match(settings, /<strong>History<\/strong>/);
@@ -670,98 +670,15 @@ test('legacy Must-do state is discarded', () => {
 
 
 
-test('desktop wait-target controls stay grouped', () => {
+// Browser checks exercise sheet geometry, scrolling, shading and touch targets at
+// runtime. Keep only the shared motion and rendering contracts in source checks.
+test('seasonal ambience has a static reduced-motion fallback', () => {
   const css = fs.readFileSync(new URL('../assets/css/app.css', import.meta.url), 'utf8');
-  const marker = css.lastIndexOf('desktop threshold controls stay grouped');
-  assert.ok(marker >= 0);
-  const finalDesktop = css.slice(marker);
-  assert.match(finalDesktop, /grid-template-columns:44px auto auto 44px/);
-  assert.match(finalDesktop, /justify-content:end/);
-  assert.match(finalDesktop, /min-width:68px/);
+  assert.match(css, /:root\.season-active \.seasonal-layer\s*\{\s*opacity:[^0;]/);
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\)/);
+  assert.match(css, /seasonal-layer > \.seasonal-particle:nth-child\(-n\+14\)/);
+  assert.match(css, /animation:none!important; transition:none!important/);
 });
-
-
-test('mobile ride sheets override glass overflow and remain scrollable', () => {
-  const css = fs.readFileSync(new URL('../assets/css/app.css', import.meta.url), 'utf8');
-  const marker = css.lastIndexOf('mobile ride sheets must stay vertically scrollable');
-  assert.ok(marker >= 0);
-  const mobile = css.slice(marker);
-  assert.match(mobile, /@media \(max-width:1023px\)/);
-  assert.match(mobile, /overflow-y:auto!important/);
-  assert.match(mobile, /overflow-x:hidden!important/);
-  assert.match(mobile, /-webkit-overflow-scrolling:touch/);
-  assert.match(mobile, /padding-bottom:calc\(34px \+ env\(safe-area-inset-bottom,0px\)\)!important/);
-});
-
-
-
-
-test('desktop ride sheet uses the denser 1.8.15 layout', () => {
-  const css = fs.readFileSync(new URL('../assets/css/app.css', import.meta.url), 'utf8');
-  const marker = css.lastIndexOf('denser desktop ride-sheet layout');
-  assert.ok(marker >= 0);
-  const desktop = css.slice(marker);
-  assert.match(desktop, /@media \(min-width:1024px\)/);
-  assert.match(desktop, /width:min\(640px,calc\(100vw - 72px\)\)!important/);
-  assert.match(desktop, /max-height:calc\(100dvh - 64px\)!important/);
-  assert.match(desktop, /padding:18px 20px 20px!important/);
-  assert.match(desktop, /\.history-chart-wrap\{[^}]*height:150px/s);
-  assert.match(desktop, /#watchForm>\.toggle-row,[\s\S]*padding:12px 2px/);
-});
-
-test('mobile Liquid Glass ride sheet removes internal overlay shading and duplicate divider', () => {
-  const css = fs.readFileSync(new URL('../assets/css/app.css', import.meta.url), 'utf8');
-  const marker = css.lastIndexOf('simplify mobile Liquid Glass ride sheets');
-  assert.ok(marker >= 0);
-  const mobile = css.slice(marker);
-  assert.match(mobile, /@media \(max-width:1023px\)/);
-  assert.match(mobile, /\.ride-sheet::before,/);
-  assert.match(mobile, /\.ride-sheet::after/);
-  assert.match(mobile, /display:none!important/);
-  assert.match(mobile, /\.ride-history\{[^}]*border-bottom:0!important/s);
-});
-
-
-test('desktop ride cards keep subtle glass shading', () => {
-  const css = fs.readFileSync(new URL('../assets/css/app.css', import.meta.url), 'utf8');
-  const marker = css.lastIndexOf('soften desktop ride-card glass shading');
-  assert.ok(marker >= 0);
-  const desktop = css.slice(marker);
-  assert.match(desktop, /@media \(min-width:1024px\)/);
-  assert.match(desktop, /data-preview-surface="liquid"\] \.ride-card::before/);
-  assert.match(desktop, /opacity:\.48/);
-  assert.match(desktop, /scale\(1\.02\)/);
-  assert.match(desktop, /data-preview-surface="liquid"\] \.ride-card::after/);
-  assert.match(desktop, /opacity:\.58/);
-  assert.match(desktop, /data-preview-surface="neutral"\] \.ride-card::before/);
-  assert.match(desktop, /--glass-interaction-shift:2px/);
-});
-
-
-test('desktop wait-target controls stay centered away from sheet edges', () => {
-  const css = fs.readFileSync(new URL('../assets/css/app.css', import.meta.url), 'utf8');
-  const marker = css.lastIndexOf('desktop ride-sheet controls + seasonal parity');
-  assert.ok(marker >= 0);
-  const desktop = css.slice(marker);
-  assert.match(desktop, /\.threshold-controls\{[^}]*display:grid!important/s);
-  assert.match(desktop, /grid-template-columns:44px auto auto 44px!important/);
-  assert.match(desktop, /max-width:calc\(100% - 32px\)!important/);
-  assert.match(desktop, /margin:10px auto 0!important/);
-  assert.match(desktop, /justify-content:center!important/);
-  assert.match(desktop, /\.threshold-controls button\{[^}]*width:44px!important[^}]*min-width:44px!important/s);
-});
-test('desktop seasonal ambience remains visible and reduced motion gets a static fallback', () => {
-  const css = fs.readFileSync(new URL('../assets/css/app.css', import.meta.url), 'utf8');
-  const marker = css.lastIndexOf('desktop ride-sheet controls + seasonal parity');
-  assert.ok(marker >= 0);
-  const seasonal = css.slice(marker);
-  assert.match(seasonal, /@media \(min-width:1024px\)/);
-  assert.match(seasonal, /:root\.season-active \.seasonal-layer\{[^}]*opacity:\.88/s);
-  assert.match(seasonal, /@media \(prefers-reduced-motion:reduce\)/);
-  assert.match(seasonal, /seasonal-layer > \.seasonal-particle:nth-child\(-n\+14\)/);
-  assert.match(seasonal, /animation:none!important/);
-});
-
 
 test('wait graph keeps average line without duplicate average text', () => {
   const chart = app.slice(app.indexOf('const avgY = yValue(average)'), app.indexOf('const timeFormat', app.indexOf('const avgY = yValue(average)')));
@@ -770,70 +687,21 @@ test('wait graph keeps average line without duplicate average text', () => {
 });
 
 
-test('scaled desktop viewports keep threshold controls centered and clear of glass rim', () => {
+test('light and dark accent tokens meet contrast on controls, text and charts', () => {
   const css = fs.readFileSync(new URL('../assets/css/app.css', import.meta.url), 'utf8');
-  const marker = css.lastIndexOf('robust ride-sheet threshold geometry');
-  assert.ok(marker >= 0);
-  const final = css.slice(marker);
-  assert.match(final, /ride-sheet::after\{[^}]*display:none!important/s);
-  assert.match(final, /@media \(min-width:700px\)/);
-  assert.match(final, /#watchForm \.threshold-controls\{[^}]*grid-template-columns:44px 72px 38px 44px!important/s);
-  assert.match(final, /width:222px!important/);
-  assert.match(final, /max-width:calc\(100% - 48px\)!important/);
-  assert.match(final, /margin:10px auto 0!important/);
+  const luminance = hex => hex.match(/../g).map(pair => {
+    const value = parseInt(pair,16)/255;
+    return value <= .04045 ? value/12.92 : ((value + .055)/1.055)**2.4;
+  }).reduce((sum,v,i) => sum + v * [.2126,.7152,.0722][i],0);
+  const ratio = (a,b) => (luminance(a)+.05)/(luminance(b)+.05);
+  const themes = [...css.matchAll(/\.accent-(\w+)\)?\s*\{ --day:\s*#(\w+); --night:\s*#(\w+)/g)];
+  assert.equal(themes.length,8);
+  for (const [,name,day,night] of themes) {
+    assert.ok(ratio("edf1f7",day) >= 4.5, name+" light mode");
+    assert.ok(ratio(night,"232e41") >= 4.5, name+" dark mode");
+  }
+  assert.match(css, /\.history-line\s*\{ stroke:var\(--accent\)/);
 });
-
-
-test('Liquid Glass ride sheets have no internal pseudo-layer shading', () => {
-  const css = fs.readFileSync(new URL('../assets/css/app.css', import.meta.url), 'utf8');
-  const marker = css.lastIndexOf('robust ride-sheet threshold geometry');
-  assert.ok(marker >= 0);
-  const final = css.slice(marker);
-  assert.match(final, /ride-sheet::before,/);
-  assert.match(final, /ride-sheet::after\{[^}]*display:none!important/s);
-});
-
-
-test('light mode ride sheets use readable milky glass in both surface styles', () => {
-  const css = fs.readFileSync(new URL('../assets/css/app.css', import.meta.url), 'utf8');
-  const marker = css.lastIndexOf('light-mode ride sheets favor readable milky glass over saturated backdrop bleed');
-  assert.ok(marker >= 0);
-  const light = css.slice(marker);
-  assert.match(light, /--sheet-muted-readable:#314158/);
-  assert.match(light, /--sheet-accent-readable:color-mix\(in srgb,var\(--blue2\) 64%,var\(--text\)\)/);
-  assert.match(light, /data-theme="light"\]\[data-preview-surface="liquid"\] \.ride-sheet/);
-  assert.match(light, /rgba\(255,255,255,\.62\)!important/);
-  assert.match(light, /saturate\(115%\)/);
-  assert.match(light, /data-theme="light"\]\[data-preview-surface="neutral"\] \.ride-sheet/);
-  assert.match(light, /rgba\(248,250,253,\.74\)!important/);
-  assert.match(light, /saturate\(105%\)/);
-  assert.match(light, /\.ride-sheet \.toggle-row small/);
-  assert.match(light, /\.ride-sheet \.mini-toggle\.active/);
-  assert.match(light, /\.ride-sheet \.history-chart \.history-line/);
-  assert.match(light, /data-theme="system"/);
-});
-
-
-test('light mode has darker accent variants without changing glow colors', () => {
-  const css = fs.readFileSync(new URL('../assets/css/app.css', import.meta.url), 'utf8');
-  const marker = css.lastIndexOf('dedicated high-contrast accent palette for light mode');
-  assert.ok(marker >= 0);
-  const light = css.slice(marker);
-  assert.match(light, /data-theme="light"\]\[data-accent="blue"\][\s\S]*--blue:#1769c2/);
-  assert.match(light, /data-theme="light"\]\[data-accent="cyan"\][\s\S]*--blue:#087a8c/);
-  assert.match(light, /data-theme="light"\]\[data-accent="violet"\][\s\S]*--blue:#6846c6/);
-  assert.match(light, /data-theme="light"\]\[data-accent="pink"\][\s\S]*--blue:#b93e83/);
-  assert.match(light, /data-theme="light"\]\[data-accent="orange"\][\s\S]*--blue:#ad520d/);
-  assert.match(light, /data-theme="light"\]\[data-accent="green"\][\s\S]*--blue:#147a51/);
-  assert.match(light, /data-theme="light"\]\[data-accent="red"\][\s\S]*--blue:#c13f4b/);
-  assert.match(light, /data-theme="light"\]\[data-accent="gold"\][\s\S]*--blue:#946700/);
-  assert.match(light, /--muted:#4b5b70/);
-  assert.match(light, /--green:#167a4a/);
-  assert.match(light, /--red:#b2394b/);
-  assert.match(light, /data-theme="system"/);
-  assert.doesNotMatch(light, /--accent-glow1:/);
-});
-
 
 test('shared rides use the canonical ParkPulse host', () => {
   const app = fs.readFileSync(new URL('../assets/js/app.js', import.meta.url), 'utf8');
@@ -1454,8 +1322,8 @@ test('Liquid dock uses four equal phone slots and four desktop slots', () => {
   const css=fs.readFileSync(new URL('../assets/css/app.css',import.meta.url),'utf8');
   const oldThreeCols=/grid-template-columns:repeat\(3,(?:auto|1fr)\)!important/;
   assert.doesNotMatch(css,oldThreeCols);
-  assert.match(css,/grid-template-columns:repeat\(4,minmax\(0,1fr\)\)!important/);
-  assert.match(css,/grid-template-columns:repeat\(4,auto\)!important/);
+  assert.match(css,/grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+  assert.match(css,/grid-template-columns:repeat\(4,auto\)/);
   assert.match(css,/\.resort-card\.selected::after/);
   assert.match(css,/\.resort-card-status\.selected/);
   const app=fs.readFileSync(new URL('../assets/js/app.js',import.meta.url),'utf8');
@@ -1503,23 +1371,13 @@ test('Frosted and Liquid Glass snap their backdrop tint on tab changes', () => {
   }
 });
 
-test('Both glass styles disable the page-level fade that repaints WebKit blur layers', () => {
-  const css=fs.readFileSync(new URL('../assets/css/app.css',import.meta.url),'utf8');
-  // The base fade animates opacity/transform over 200ms. That puts frosted
-  // backdrop-filter descendants in a temporary compositing group.
-  assert.match(css,/\.view-panel\{display:none;animation:fade \.2s ease\}/);
-  assert.match(css,/:root:is\(\[data-preview-surface="liquid"\],\[data-preview-surface="neutral"\]\) \.view-panel\.active\{\s*animation:none!important;\s*\}/);
-  assert.match(css,/:root:is\(\[data-preview-surface="liquid"\],\[data-preview-surface="neutral"\]\) \.view-panel\{\s*transform:none;\s*\}/);
+test('glass panels avoid full-page animation and honor top and bottom safe areas', () => {
+  const css = fs.readFileSync(new URL('../assets/css/app.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css,/\.view-panel(?:\.active)?\s*\{[^}]*animation:/);
+  for (const edge of ['top','bottom']) assert(css.includes('env(safe-area-inset-'+edge));
+  assert.match(css,/\.topbar\s*\{[^}]*padding-block:calc\(var\(--top\)/);
+  assert.match(css,/\.bottom-nav\s*\{[^}]*bottom:calc\([^)]*var\(--bottom\)/);
 });
-
-test('2.0 mobile header clears translucent iOS safe area without changing desktop layout', () => {
-  const css=fs.readFileSync(new URL('../assets/css/app.css',import.meta.url),'utf8');
-  assert.equal((css.match(/padding-top:calc\(env\(safe-area-inset-top,0px\) \+ 30px\)/g)||[]).length,2);
-  assert.doesNotMatch(css,/\.topbar\{[^}]*padding-top:calc\(env\(safe-area-inset-top,0px\) \+ 14px\)/);
-  assert.match(css,/@media \(min-width:1024px\) \{[\s\S]*?\.topbar\{\s*min-height:84px;\s*padding-top:16px;/);
-  assert.match(css,/ParkPulse 2\.0: Keep the mobile wordmark/);
-});
-
 
 test('2.1 park overview only counts fresh known statuses and uses a live median', () => {
   const frontend = fs.readFileSync(new URL('../assets/js/app.js', import.meta.url), 'utf8');

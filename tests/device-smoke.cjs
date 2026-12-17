@@ -123,6 +123,21 @@ const ride = { id:"mk:little-mermaid", name:"Under the Sea - Journey of The Litt
         return issues;
       });
       assert.deepEqual(issues,[],width+"px layout: "+issues.join(", "));
+      const layout = await page.evaluate(() => {
+        const sheet = document.querySelector("#rideSheet");
+        const controls = document.querySelector("#thresholdControls");
+        const rect = controls.getBoundingClientRect();
+        const buttons = [...controls.querySelectorAll("button")].map(el=>el.getBoundingClientRect());
+        return {
+          scrolling: getComputedStyle(sheet).overflowY,
+          overlays: ["::before","::after"].map(p=>getComputedStyle(sheet,p).content),
+          centered: Math.abs((buttons[0].left + buttons[1].right) - (rect.left + rect.right)) <= 2,
+          targets: buttons.every(r=>r.width>=44 && r.height>=44 && r.left>=rect.left && r.right<=rect.right),
+          clipped: sheet.scrollWidth>sheet.clientWidth+1,
+          canReachEnd: sheet.getBoundingClientRect().bottom<=innerHeight+1
+        };
+      });
+      assert.deepEqual(layout,{scrolling:"auto",overlays:["none","none"],centered:true,targets:true,clipped:false,canReachEnd:true},width+"px "+JSON.stringify(layout));
       await page.keyboard.press("Escape");
       await page.locator("#rideSheet").waitFor({state:"hidden"});
     }

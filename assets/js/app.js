@@ -230,6 +230,94 @@ function sharedRidePwaHint(id) {
     <button type="button" data-shared-install>${action}</button>
   </aside>`;
 }
+// Small inline park emblems and scalable panoramas keep the offline shell self-contained.
+const parkPaths = {
+  6: "M3 21V9l3 2 3-2v5h6V9l3 2 3-2v12H3Zm6-11V6l3-4 3 4v4M10 21v-3a2 2 0 0 1 4 0v3",
+  5: "M3 11a9 9 0 1 0 18 0 9 9 0 0 0-18 0ZM3 10h18M5 16h14M12 2l-5 8 5 10 5-10-5-8ZM7 22l1-3m9 3-1-3",
+  7: "M3 10h18v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Zm0 0L2 6l18-4 1 4-18 4Zm4-5 3 3m3-4 3 3M8 15h8",
+  8: "M12 21v-9m-4 9h8m-4-5-4-4m4 2 4-4M8 16A5 5 0 0 1 6 6a6.3 6.3 0 0 1 12 0 5 5 0 0 1-2 10",
+  17: "M3 11a9 9 0 1 0 18 0 9 9 0 0 0-18 0ZM12 2v9L6 22m12 0-6-11L4 7m16 0-16 8m16 0-8-4"
+};
+function parkIcon(id) {
+  return `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${parkPaths[id] || parkPaths[6]}"/></svg>`;
+}
+
+function landmark(id) {
+  if (id === 5) {
+    const facets = Array.from({length: 9}, (_, i) => {
+      const y = 28 + i * 14;
+      return `<path d="M93 ${y}h144m-144 0${"l8 14 8-14".repeat(9)}"/>`;
+    }).join("");
+    return `<path fill="#233673" d="m118 158 19-49h56l18 49h-18l-28-31-28 31Z"/>
+      <clipPath id="sphere"><circle cx="165" cy="89" r="57"/></clipPath>
+      <circle cx="165" cy="89" r="57" fill="url(#silver)"/>
+      <g clip-path="url(#sphere)" fill="none" stroke="#394478" stroke-width=".9" opacity=".55">${facets}</g>
+      <path d="M55 133 Q148 111 286 144" stroke="#e3eefb" stroke-width="4" fill="none"/>
+      <path d="m137 120 54 3 16 7-70-5Z" fill="#233673"/>`;
+  }
+  if (id === 8) {
+    return `<path fill="#164050" d="M95 165q70-22 47-64L96 78l8-6 39 13-10-34 30 36 28-42-8 42 42-25-8 22q-76 37 12 81Z"/>
+      ${[[162,53,44],[117,68,39],[202,65,40],[84,83,27],[225,90,27],[141,82,31],[187,80,31]].map(([x,y,r]) =>
+        `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r*.68}" fill="url(#leaves)"/>`).join("")}
+      <path d="M174 99q-21 34 3 49l15 2q-28-21-18-51m-27 6q15 29-17 45 39-11 17-45" fill="#81b591"/>`;
+  }
+  if (id === 7) {
+    return `<path d="m113 140 44-124 7 119 42-129 8 140" opacity=".36" fill="#fcf2dc"/>
+      <path d="M88 156V96h24V65h14V46h12V32h36v22h12V43h18v38h16v75Z" fill="#243269"/>
+      <path d="M115 140V73h14V52h12V37h13v103m35 0V48h6v92" fill="#c87e8a"/>
+      <path fill="#ffd591" d="M145 32v-7h24v7m-30 29h39v19h-39Z"/>
+      <g fill="#ffd591">${Array.from({length:18},(_,i)=>`<rect x="${120+i%6*14}" y="${89+13*Math.floor(i/6)}" width="4" height="7"/>`).join("")}</g>`;
+  }
+  if (id === 17) {
+    return `<g stroke="#313d7a" fill="none" stroke-width="4"><circle cx="163" cy="85" r="54"/>
+      <path d="m130 154 33-69 32 69"/>
+      ${Array.from({length:16},(_,i)=>`<g transform="rotate(${i*22.5} 163 85)"><path stroke-width="1.5" d="M163 31v54"/><circle cx="163" cy="31" r="5" stroke-width="2" fill="#ffe0a2"/></g>`).join("")}
+      <circle cx="163" cy="85" r="11" fill="#f49272"/></g>`;
+  }
+  const turret = (x, y, scale) => `<g transform="translate(${x} ${y}) scale(${scale})">
+    <path fill="#888dd3" d="M-10 0h20v96h-20Z"/><path fill="#ffdfc5" d="M-10 0H2v96h-12Z"/>
+    <path d="M-14 1Q-4-15 0-44 3-18 14 1Z" fill="#243d96"/>
+    <path fill="#619ef6" d="M-14 1Q-4-15 0-44L-4 1Z"/>
+    <path d="M0-36v-19l14 4-13 4v11Z" fill="#ffd283"/>
+    <path d="M-4 18v-8q2-6 4 0v8Z" fill="#494683"/>
+    <path d="M-12 3h24m-23 19h22" stroke="#ebad95" stroke-width="2"/></g>`;
+  return `<g transform="${id === 16 ? "translate(8 41) scale(.93 .72)" : "translate(0 0)"}">
+    ${turret(163,68,1)}${turret(137,90,.68)}${turret(186,82,.69)}
+    <path fill="#b3a6df" d="M99 158v-43h37l27-34 28 34h39v43Z"/>
+    <path fill="#ffe2c9" d="M138 158v-43l25-30v73Z"/>
+    <path fill="#273575" d="M148 158v-21q15-32 30 0v21Z"/>
+    <circle cx="163" cy="110" r="6" fill="#fff4ce" stroke="#be7b70" stroke-width="2"/>
+    ${turret(109,107,.72)}${turret(214,105,.75)}${turret(129,125,.88)}${turret(196,123,.92)}
+  </g>`;
+}
+
+function parkScene(id, key = "overview") {
+  const colors = {
+    5: ["#25256a","#7469d9","#f8b7bd"], 6: ["#103d86","#3d92ee","#ffccaf"],
+    7: ["#46215f","#a34e88","#ffb87e"], 8: ["#074551","#339494","#f8db91"],
+    16: ["#312778","#8467dd","#ffb3b5"], 17: ["#13416b","#498cd2","#ffab73"]
+  };
+  const [base,sky,horizon] = colors[id] || colors[6];
+  const scene = `<svg class="panorama" aria-hidden="true" viewBox="0 0 280 166" preserveAspectRatio="xMaxYMax meet">
+    <defs>
+      <linearGradient id="sky" x2="0" y2="1"><stop stop-color="${base}"/><stop offset=".5" stop-color="${sky}"/><stop offset=".88" stop-color="${horizon}"/></linearGradient>
+      <radialGradient id="silver" cx=".22" cy=".18" r=".85"><stop stop-color="#fffbed"/><stop offset=".63" stop-color="#b0caf8"/><stop offset="1" stop-color="#6156ad"/></radialGradient>
+      <linearGradient id="leaves" x2=".3" y2="1"><stop stop-color="#a7d681"/><stop offset=".5" stop-color="#429477"/><stop offset="1" stop-color="#0f5358"/></linearGradient>
+    </defs>
+    <path fill="url(#sky)" d="M0 0h280v166H0z"/>
+    <circle cx="213" cy="90" r="41" fill="#fff3cd" opacity=".84"/>
+    <g fill="#fff4d4">${[[73,60],[114,25],[193,27],[250,49],[76,99],[226,16],[98,41],[238,32],[138,14]].map(([x,y],i)=>`<path transform="translate(${x} ${y}) scale(${i%3 ? .42 : 1})" d="M0-6Q0 0 5 0 0 0 0 6 0 0-5 0 0 0 0-6"/>`).join("")}</g>
+    <path fill="#ffece4" opacity=".52" d="M40 98q25-17 39-10 21-29 47 4l27 6Zm164-17q12-10 28-8 20-25 48-10v18Z"/>
+    <path fill="${sky}" d="M0 117Q42 96 106 129t174-31v68H0Z"/>
+    <path fill="${base}" opacity=".7" d="M0 96Q59 144 133 141T280 113v53H0Z"/>
+    ${landmark(id)}
+    <path fill="#122958" d="M0 114q42 0 85 23 16-13 30 4 23-4 35 6 22-9 38-5 17-16 37-7 17-27 55-23v54H0Z"/>
+    <path d="M50 155q140 0 230-18v29H50Z" fill="${base}"/>
+  </svg>`;
+  // Resort cards and Explore can coexist in the same document.
+  return `<span class="skyline" style="--sky-base:${base}" aria-hidden="true">${scene.replaceAll('id="', `id="${key}-`).replaceAll('url(#', `url(#${key}-`)}</span>`;
+}
+
 function iconBell(active = false) {
   if (active) {
     return `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="bell-solid" d="M12 2a6 6 0 0 0-6 6v3.35c0 1.92-.67 3.78-1.9 5.25l-.68.81A1 1 0 0 0 4.2 19h15.6a1 1 0 0 0 .78-1.59l-.68-.81A8.15 8.15 0 0 1 18 11.35V8a6 6 0 0 0-6-6Zm-2.75 18a3 3 0 0 0 5.5 0h-5.5Z"/></svg>`;
@@ -644,11 +732,11 @@ function nextUpMarkup(state = store.snapshot) {
     : favorite ? "Favorite" : Number(ride.waitTime) <= 20 ? "Short live wait" : "Live wait only";
   const currentWait = `${Math.max(0, Math.round(Number(ride.waitTime)))} min`;
   return `<section class="dashboard-pick liquid-glass" aria-label="Worth a Look">
-    <div class="dashboard-section-head"><div><span class="eyebrow">✦ Worth a Look</span></div>
-      <button type="button" class="dashboard-text-action" data-next-up-another aria-label="Show another suggested attraction">Another ↻</button>
+    <div class="dashboard-section-head"><div><span class="eyebrow"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4q0 9 8 9-8 0-8 9 0-9-8-9 8 0 8-9Zm9-2v6m-3-3h6"/></svg>Worth a Look</span></div>
+      <button type="button" class="dashboard-text-action" data-next-up-another aria-label="Show another suggested attraction">Another <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 10a9 9 0 1 0-2 8m2-15v7h-7"/></svg></button>
     </div>
     <button class="dashboard-pick-ride" type="button" data-open-ride="${escapeHtml(ride.id)}">
-      <span class="dashboard-pick-copy"><small class="ride-land">${escapeHtml(ride.land)}</small><strong>${escapeHtml(rideDisplayName(ride))}</strong>
+      <span class="dashboard-pick-copy" aria-live="polite"><small class="ride-land">${escapeHtml(ride.land)}</small><strong>${escapeHtml(rideDisplayName(ride))}</strong>
         <small class="${comparison?.percentDelta <= -10 ? "positive" : ""}">${escapeHtml(reason)}</small>
       </span>
       <span class="dashboard-pick-wait"><b>${escapeHtml(currentWait)} now</b><small>${escapeHtml(status.label)}</small></span>
@@ -657,8 +745,15 @@ function nextUpMarkup(state = store.snapshot) {
 }
 function cycleNextUp() {
   nextUpOffset += 1;
-  renderExplore();
-  bindDynamic();
+  const slot = $(".park-feature-slot", views.explore);
+  slot.innerHTML = parkFeatureMarkup();
+  bindRideCards(slot);
+  const next = $("[data-next-up-another]", slot);
+  if (next) {
+    next.onclick = cycleNextUp;
+    next.focus({ preventScroll: true });
+    animateEntry($(".dashboard-pick-ride", slot));
+  }
 }
 
 function rideStatus(ride) {
@@ -668,7 +763,7 @@ function rideStatus(ride) {
   const wait = minutesLabel(ride.waitTime, ride.isOpen);
   if (stale) return { stale:true, wait, label:`Stale · last seen ${relativeTime(ride.lastUpdated)}`, updated:`Last seen ${relativeTime(ride.lastUpdated)}` };
   if (ride.operationalStatus === "DOWN") {
-    const downtime = Number.isFinite(Number(ride.downMinutes)) ? compactDuration(Number(ride.downMinutes)) : null;
+    const downtime = ride.downMinutes != null && Number.isFinite(Number(ride.downMinutes)) ? compactDuration(Number(ride.downMinutes)) : null;
     return {
       stale:false,
       wait:"Down",
@@ -777,7 +872,7 @@ function watchForServiceWorkerUpdate(registration) {
   checkForAppUpdate();
   setInterval(checkForAppUpdate, 5 * 60 * 1000);
 }
-function setTheme() {
+function setTheme(systemChanged = false) {
   const state = store.snapshot;
   const root = document.documentElement;
   const nextTheme = state.theme;
@@ -796,6 +891,9 @@ function setTheme() {
   }
 
   applySeasonalTheme();
+  if (!visualColorChanged && !systemChanged) return;
+  const color = getComputedStyle(root).getPropertyValue("--canvas").trim();
+  if (color) $('meta[name="theme-color"]').content = color;
 }
 function selectView(name) {
   const target = views[name];
@@ -828,7 +926,14 @@ function selectView(name) {
   }
 
   window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  animateEntry(target.querySelector?.(".page-heading, .dashboard-overview-head h2"));
 }
+function animateEntry(node) {
+  if (!node || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  node.animate?.([{ opacity: .5, transform: "translateY(5px)" }, { opacity: 1, transform: "none" }],
+    { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
+}
+
 // Seasonal names are cosmetic. Stale snapshots do not prove an overlay is active.
 function rideDisplayName(ride) {
   if (!ride) return "";
@@ -884,18 +989,27 @@ function rideTrendMarkup(ride, status) {
   return `<span class="wait-trend ${trend.direction}" role="img" aria-label="${label}" title="${label}"><span class="trend-arrow" aria-hidden="true">${down ? "↘" : "↗"}</span><span aria-hidden="true">${delta}</span></span>`;
 }
 
-function rideCard(ride, state = store.snapshot, index = 0) {
+function waitMarkup(value) {
+  const minutes = /^(\d+) min$/.exec(value);
+  return minutes ? `${minutes[1]} <small>min</small>` : escapeHtml(value);
+}
+function rideCard(ride, state = store.snapshot) {
   const favorite = state.favorites.includes(String(ride.id));
   const rule = state.rules.find(item => item.rideId === String(ride.id));
   const status = rideStatus(ride);
   const valueBadge = typicalComparisonBadge(ride);
-  const explanation = state.sort === "recommended" && index < 3 && ride.isOpen && !status.stale
-    ? recommendationReason(ride, state)
-    : "";
   return `<article class="ride-card liquid-glass ${rule ? "watching" : ""} ${status.stale ? "stale" : ""}" data-ride-id="${escapeHtml(ride.id)}">
     <button class="ride-main" type="button" data-open-ride="${escapeHtml(ride.id)}">
-      <div class="ride-copy"><span class="ride-land">${escapeHtml(ride.land)}</span><h3>${escapeHtml(rideDisplayName(ride))}</h3><div class="ride-meta"><span class="updated">${escapeHtml(status.updated)}</span>${rule ? `<span class="watch-badge">Watching</span>` : ""}${valueBadge ? `<span class="value-badge ${valueBadge.tone}">${escapeHtml(valueBadge.text)}</span>` : ""}</div>${explanation ? `<div class="recommendation-hint"><span aria-hidden="true">✦</span>${escapeHtml(explanation)}</div>` : ""}</div>
-      <div class="ride-status"><div class="ride-wait-line"><span class="wait ${status.stale ? "stale" : ride.isOpen ? "open" : "closed"}">${escapeHtml(status.wait)}</span>${rideTrendMarkup(ride, status)}</div><span class="status-label">${escapeHtml(status.label)}</span></div>
+      <div class="ride-copy">
+        <span class="ride-land">${escapeHtml(ride.land)}</span>
+        <h3>${escapeHtml(rideDisplayName(ride))}</h3>
+        ${valueBadge ? `<span class="value-badge ${valueBadge.tone}">${escapeHtml(valueBadge.text)}</span>` : ""}
+      </div>
+      <div class="ride-status">
+        <div class="ride-wait-line"><span class="wait ${status.stale ? "stale" : ride.isOpen ? "open" : "closed"}">${waitMarkup(status.wait)}</span>${rideTrendMarkup(ride, status)}</div>
+        <span class="status-label">${escapeHtml(status.label)}</span>
+      </div>
+      <span class="updated">${escapeHtml(status.updated)}</span>
     </button>
     <div class="ride-actions">
       <button class="favorite-button ${favorite ? "active" : ""}" type="button" data-favorite="${escapeHtml(ride.id)}" aria-pressed="${favorite}" aria-label="${favorite ? "Unfavorite" : "Favorite"} ${escapeHtml(rideDisplayName(ride))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/></svg></button>
@@ -909,11 +1023,11 @@ function rideListMarkup(state = store.snapshot) {
     return '<div class="empty liquid-glass" role="status">Loading live waits…</div>';
   }
   const rides = sortedRides(parkRides, state);
-  if (rides.length) return rides.map((ride, index) => rideCard(ride, state, index)).join("");
+  if (rides.length) return rides.map(ride => rideCard(ride, state)).join("");
   const empty = rideData.error || (parkRides.length
     ? "No rides match that search."
     : "No ride data is available for this park.");
-  return `<div class="empty liquid-glass">${escapeHtml(empty)}</div>`;
+  return `<div class="empty liquid-glass" role="status">${escapeHtml(empty)}</div>`;
 }
 function bindRideCards(root = views.explore) {
   root.querySelectorAll('[data-favorite]').forEach(button => {
@@ -927,6 +1041,7 @@ function renderRideResults() {
   const list = $(".ride-list", views.explore);
   if (!list) return renderExplore();
   list.innerHTML = rideListMarkup();
+  updateResultCount();
   bindRideCards(list);
 }
 function dashboardMetrics(parkId, schedule, status, crowd) {
@@ -963,12 +1078,12 @@ function crowdUnavailableReason(status, crowd) {
 
 function dashboardMetricsMarkup(metrics, status, crowd, dashboard) {
   const crowdNote = metrics.crowdLevel == null ? crowdUnavailableReason(status, crowd) : "";
-  const microTrend = { up: { symbol: "↗", label: "Growing" }, down: { symbol: "↘", label: "Easing" }, steady: { symbol: "→", label: "Steady" } }[metrics.crowdTrend] || null;
-  return `<div class="dashboard-stat stat-operating${status.key === "transition" && metrics.operating == null ? " stat-paused" : ""}" aria-label="${metrics.known == null ? "Operating attractions unavailable" : `${metrics.operating} of ${metrics.known} attractions with fresh status are operating`}">
+  const microTrend = { up: { angle:-45, label:"Growing" }, down: { angle:45, label:"Easing" }, steady: { angle:0, label:"Steady" } }[metrics.crowdTrend] || null;
+  return `<div role="group" class="dashboard-stat stat-operating${status.key === "transition" && metrics.operating == null ? " stat-paused" : ""}" aria-label="${metrics.known == null ? "Operating attractions unavailable" : `${metrics.operating} of ${metrics.known} attractions with fresh status are operating`}">
       <strong class="dashboard-stat-value">${metrics.operating == null ? "—" : `<span class="stat-primary">${metrics.operating}</span><span class="stat-secondary">/${metrics.known}</span>`}</strong><small class="dashboard-stat-label">Operating</small>
     </div>
     <div class="dashboard-stat stat-median${status.key === "transition" && metrics.medianWait == null ? " stat-paused" : ""}"><strong class="dashboard-stat-value">${metrics.medianWait == null ? "—" : `<span class="stat-primary">${metrics.medianWait}</span><span class="stat-secondary">min</span>`}</strong><small class="dashboard-stat-label">Median live wait</small></div>
-    ${dashboard.showCrowd ? `<div class="dashboard-stat stat-crowd ${metrics.crowdLevel == null ? "crowd-unavailable" : metrics.crowdLevel >= 8 ? "crowd-busy" : metrics.crowdLevel >= 5 ? "crowd-moderate" : "crowd-light"}" aria-label="${crowdNote ? `Crowd pressure unavailable: ${crowdNote}` : `Crowd pressure ${metrics.crowdLevel} out of 10, ${metrics.crowdText}${microTrend ? `, ${microTrend.label.toLowerCase()}` : ""}`}"><strong class="dashboard-stat-value">${metrics.crowdLevel == null ? "—" : `<span class="stat-primary">${metrics.crowdLevel}</span><span class="stat-secondary">/10</span>`}</strong><small class="dashboard-stat-label">Crowd pressure${microTrend ? `<span class="dashboard-stat-trend trend-${metrics.crowdTrend}" aria-hidden="true"><span class="dashboard-trend-arrow">${microTrend.symbol}</span>${microTrend.label}</span>` : crowdNote ? `<span class="dashboard-crowd-note" aria-hidden="true">${escapeHtml(crowdNote)}</span>` : ""}</small></div>` : ""}`;
+    ${dashboard.showCrowd ? `<div role="group" class="dashboard-stat stat-crowd ${metrics.crowdLevel == null ? "crowd-unavailable" : metrics.crowdLevel >= 8 ? "crowd-busy" : metrics.crowdLevel >= 5 ? "crowd-moderate" : "crowd-light"}" aria-label="${crowdNote ? `Crowd pressure unavailable: ${crowdNote}` : `Crowd pressure ${metrics.crowdLevel} out of 10, ${metrics.crowdText}${microTrend ? `, ${microTrend.label.toLowerCase()}` : ""}`}"><strong class="dashboard-stat-value">${metrics.crowdLevel == null ? "—" : `<span class="stat-primary">${metrics.crowdLevel}</span><span class="stat-secondary">/10</span>`}</strong><small class="dashboard-stat-label">Crowd pressure${microTrend ? `<span class="dashboard-stat-trend trend-${metrics.crowdTrend}" aria-hidden="true"><svg class="dashboard-trend-arrow" aria-hidden="true" viewBox="0 0 24 24"><path transform="rotate(${microTrend.angle} 12 12)" d="M3 12h17m-7-7 7 7-7 7"/></svg>${microTrend.label}</span>` : crowdNote ? `<span class="dashboard-crowd-note" aria-hidden="true">${escapeHtml(crowdNote)}</span>` : ""}</small></div>` : ""}`;
 }
 
 function dashboardConditionMarkup(state, schedule, status, crowd) {
@@ -978,7 +1093,7 @@ function dashboardConditionMarkup(state, schedule, status, crowd) {
   if (status?.key === "closed") {
     const park = PARKS.find((item) => item.id === Number(state.selectedParkId));
     return `<div class="dashboard-closed-summary" role="status" aria-label="${escapeHtml(park?.name || parkName(state.selectedParkId))} is closed">
-      <span class="dashboard-closed-symbol" aria-hidden="true">${escapeHtml(park?.emoji || "●")}</span>
+      <span class="dashboard-closed-symbol" aria-hidden="true">${parkIcon(park?.id)}</span>
       <div class="dashboard-closed-copy">
         <span class="eyebrow">Park status</span>
         <p>${escapeHtml(closedParkReason(status))}</p>
@@ -1023,6 +1138,11 @@ function dashboardWatchesMarkup(state = store.snapshot) {
     }).join("")}</div>
   </section>`;
 }
+function updateResultCount() {
+  const count = $$(".ride-list .ride-card", views.explore).length;
+  $(".result-count", views.explore).textContent = count ? String(count) : "";
+}
+
 function renderExplore() {
   const state = store.snapshot;
   const schedule = rideData.hoursForPark(state.selectedParkId);
@@ -1040,19 +1160,20 @@ function renderExplore() {
       <div class="dashboard-overview-stack">
     <section class="dashboard-overview liquid-glass" aria-label="Park overview">
       <div class="dashboard-overview-head">
-        <button class="resort-switch" type="button" data-view-jump="resorts" aria-label="Switch resort; current destination: ${escapeHtml(activeResort.name)}"><span class="eyebrow">${escapeHtml(activeResort.name)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
-        <span class="park-status-slot">${status.key === "unknown" ? '<span class="overview-unknown">Hours unavailable</span>' : parkStatusPillMarkup(status)}</span>
+        ${parkScene(state.selectedParkId)}
+        <button class="resort-switch" type="button" data-view-jump="resorts" aria-label="Switch resort, current destination ${escapeHtml(activeResort.name)}"><span>${escapeHtml(activeResort.name)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <h2>${escapeHtml(parkName(state.selectedParkId))}</h2>
+        <div class="overview-details"><span class="park-status-slot">${status.key === "unknown" ? '<span class="overview-unknown">Hours unavailable</span>' : parkStatusPillMarkup(status)}</span>
+        <span class="refresh-copy">${dashboardRefreshCopy()}</span></div>
       </div>
-      <h2>${escapeHtml(parkName(state.selectedParkId))}</h2>
       <div class="dashboard-condition-slot" data-park-state="${status.key}">${dashboardConditionMarkup(state, schedule, status, crowd)}</div>
       <div class="park-events">${events.map((event) => `<span class="park-event"><b>✦ ${escapeHtml(event.name)}</b><span>${escapeHtml(event.hours)}</span></span>`).join("")}</div>
-      <span class="refresh-copy">${dashboardRefreshCopy()}</span>
     </section>
-    <div class="park-strip" aria-label="Choose a park">
+    <div class="park-strip" role="group" aria-label="Choose a park">
       ${parksForResort(state.selectedResortId).map((p) => {
         const chipStatus = parkOperatingState(rideData.hoursForPark(p.id));
         const statusLabel = chipStatus.key === "unknown" ? "" : `, ${chipStatus.label.toLowerCase()}`;
-        return `<button type="button" class="park-chip ${p.id === state.selectedParkId ? "active" : ""}" data-park="${p.id}" aria-pressed="${p.id === state.selectedParkId}" aria-label="${escapeHtml(p.name + statusLabel)}"><span class="park-chip-icon" aria-hidden="true">${p.emoji}</span>${p.short}<span class="park-chip-status ${parkChipStatusClass(chipStatus)}" aria-hidden="true"></span></button>`;
+        return `<button type="button" class="park-chip ${p.id === state.selectedParkId ? "active" : ""}" data-park="${p.id}" aria-pressed="${p.id === state.selectedParkId}" aria-label="${escapeHtml(p.name + statusLabel)}">${parkIcon(p.id)}<span>${p.short}</span><span class="park-chip-status ${parkChipStatusClass(chipStatus)}" aria-hidden="true"></span></button>`;
       }).join("")}
     </div>
       </div>
@@ -1060,17 +1181,18 @@ function renderExplore() {
     <div class="park-feature-slot" data-park-state="${status.key}">${parkFeatureMarkup(state, schedule, status)}</div>
     ${dashboardWatchesMarkup(state)}
     <section class="toolbar liquid-glass" aria-label="Attraction filters">
-      <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="rideSearch" type="search" enterkeyhint="search" autocapitalize="none" autocomplete="off" spellcheck="false" aria-label="Search rides in ${escapeHtml(parkName(state.selectedParkId))}" placeholder="Search ${escapeHtml(parkName(state.selectedParkId))}" value="${escapeHtml(state.query)}"></label>
+      <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="rideSearch" type="search" enterkeyhint="search" autocapitalize="none" autocomplete="off" spellcheck="false" aria-label="Search rides in ${escapeHtml(parkName(state.selectedParkId))}" placeholder="Search attractions" value="${escapeHtml(state.query)}"></label>
       <div class="dashboard-filter-row" role="group" aria-label="Quick filters">
-        <button class="filter-button ${state.openOnly ? "active" : ""}" type="button" data-toggle-open aria-pressed="${state.openOnly}">Open only</button>
-        <button class="filter-button ${state.favoritesOnly ? "active" : ""}" type="button" data-toggle-favorites aria-pressed="${state.favoritesOnly}">Favorites</button>
+        <button class="filter-button ${state.openOnly ? "active" : ""}" type="button" data-toggle-open aria-pressed="${state.openOnly}"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>Open only</button>
+        <button class="filter-button ${state.favoritesOnly ? "active" : ""}" type="button" data-toggle-favorites aria-pressed="${state.favoritesOnly}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/></svg>Favorites</button>
       </div>
       <select id="sortSelect" aria-label="Sort rides"><option value="recommended" ${state.sort === "recommended" ? "selected" : ""}>Best now</option><option value="wait" ${state.sort === "wait" ? "selected" : ""}>Lowest wait</option><option value="name" ${state.sort === "name" ? "selected" : ""}>A–Z</option></select>
     </section>
       </div>
     </div>
-    <div class="section-heading dashboard-ride-heading"><div class="park-heading-copy"><span class="eyebrow">Live waits</span><h2>Attractions</h2></div></div>
+    <div class="section-heading dashboard-ride-heading"><div class="park-heading-copy"><h2>Attractions</h2><span class="result-count" role="status" aria-label="Matching attractions"></span></div></div>
     <div class="ride-list">${rideListMarkup(state)}</div>`;
+  updateResultCount();
 }
 function renderResorts() {
   const state = store.snapshot;
@@ -1082,7 +1204,7 @@ function renderResorts() {
         const enabled = resort.enabled && parks.length > 0;
         const selected = enabled && resort.id === state.selectedResortId;
         const count = resort.parkIds.length;
-        const symbol = resort.id === "wdw" ? "🏰" : resort.id === "dlr" ? "🎡" : "🎢";
+        const symbol = parkScene(resort.id === "wdw" ? 6 : 17, resort.id);
         const caption = `${count} theme ${count === 1 ? "park" : "parks"}`;
         return `<button type="button" class="resort-card liquid-glass ${selected ? "selected" : ""} ${enabled ? "" : "unavailable"}" data-resort="${escapeHtml(resort.id)}" aria-pressed="${selected}" ${enabled ? "" : 'disabled aria-disabled="true"'}>
           <span class="resort-card-mark" aria-hidden="true">${symbol}</span>
@@ -1096,14 +1218,14 @@ function renderResorts() {
 function renderWatching() {
   const rules = store.snapshot.rules;
   views.watching.innerHTML = `
-    <div class="page-heading"><span class="eyebrow">Your alerts</span><h2>Watching</h2><p>Your watches keep running after you close ParkPulse. No need to babysit the app.</p></div>
-    ${!pushOn ? `<button class="notification-callout liquid-glass" type="button" data-enable-push><span>🔔</span><div><strong>Turn on notifications</strong><small>Your watches are saved, but notifications are off.</small></div><b>Enable</b></button>` : ""}
+    <div class="page-heading"><span class="eyebrow">Your alerts</span><h2>Watching</h2><p>Manage wait targets and reopening alerts across both resorts.</p></div>
+    ${!pushOn ? `<button class="notification-callout liquid-glass" type="button" data-enable-push><span>${iconBell()}</span><div><strong>Turn on notifications</strong><small>Your watches are saved, but notifications are off.</small></div><b>Enable</b></button>` : ""}
     <div class="watch-list">${rules.length ? rules.map((rule) => {
       const ride = rideData.rideById(rule.rideId);
       const detail = [rule.reopen ? "Reopening" : null, rule.threshold ? `≤ ${rule.threshold} min` : null].filter(Boolean).join(" · ");
       const status = rideStatus(ride);
       return `<article class="watch-card liquid-glass ${status.stale ? "stale" : ""}"><button class="watch-card-main" type="button" data-open-ride="${escapeHtml(rule.rideId)}"><span class="ride-land">${escapeHtml(parkName(rule.parkId))}</span><h3>${escapeHtml(watchDisplayName(rule, ride))}</h3><p>${escapeHtml(detail || "Status watch")} · ${remaining(rule)}</p></button><div class="watch-live"><span class="wait ${status.stale ? "stale" : ride?.isOpen ? "open" : "closed"}">${escapeHtml(status.wait)}</span><button class="delete-watch" type="button" data-delete-watch="${escapeHtml(rule.rideId)}" aria-label="Stop watching ${escapeHtml(watchDisplayName(rule, ride))}">×</button></div></article>`;
-    }).join("") : `<div class="empty liquid-glass"><span class="empty-icon">🔔</span><h3>Nothing here yet</h3><p>Pick a ride, set a target, and ParkPulse will keep an eye on it.</p><button type="button" data-view-jump="explore">Find a ride</button></div>`}</div>`;
+    }).join("") : `<div class="empty liquid-glass"><span class="empty-icon">${iconBell()}</span><h3>Nothing here yet</h3><p>Pick a ride, set a target, and ParkPulse will keep an eye on it.</p><button type="button" data-view-jump="explore">Find a ride</button></div>`}</div>`;
 }
 async function refreshBackendState() {
   const next = await backendHealth().catch(() => null);
@@ -1120,6 +1242,7 @@ async function refreshAnalyticsState() {
 }
 
 function renderSettings() {
+  const focusedSetting = views.settings.contains(document.activeElement) ? document.activeElement : null;
   const state = store.snapshot;
   const permission = "Notification" in window ? Notification.permission : "unsupported";
   const platform = platformInfo();
@@ -1266,7 +1389,7 @@ function renderSettings() {
   const historySummaryTone = historySummaryLabel === "Healthy" ? "good" : ["Needs attention","Unavailable"].includes(historySummaryLabel) ? "bad" : "";
 
   views.settings.innerHTML = `
-    <div class="page-heading"><span class="eyebrow">ParkPulse</span><h2>Settings</h2><p>The useful stuff, plus a few ways to make ParkPulse yours.</p></div>
+    <div class="page-heading"><span class="eyebrow">ParkPulse</span><h2>Settings</h2><p>Customize your dashboard, appearance and alerts.</p></div>
     <section class="settings-group liquid-glass">
       <div class="setting-row"><div><strong>Push notifications</strong><small>${escapeHtml(pushCopy)}</small></div>${pushAction}</div>
       ${pushOn ? `<div class="setting-row"><div><strong>Test notification</strong><small>Make sure push is actually working on this device.</small></div><button type="button" data-test-push class="setting-action">Send test</button></div>` : ""}
@@ -1275,7 +1398,7 @@ function renderSettings() {
       ${liveProbe}
       ${installRow}
     </section>
-    <div class="settings-section-title">Dashboard</div>
+    <div class="settings-section-title" role="heading" aria-level="3">Dashboard</div>
     <section class="settings-group liquid-glass">
       <label class="setting-row"><div><strong>Layout density</strong><small>Compact shows more rides at a glance.</small></div><select id="dashboardDensitySelect"><option value="compact" ${state.dashboard.density === "compact" ? "selected" : ""}>Compact</option><option value="comfortable" ${state.dashboard.density === "comfortable" ? "selected" : ""}>Comfortable</option></select></label>
       <label class="setting-row"><div><strong>Worth a Look</strong><small>Show one suggested attraction on Explore.</small></div><span class="setting-switch"><input id="dashboardWorthToggle" type="checkbox" ${state.dashboard.showWorth ? "checked" : ""} aria-label="Show Worth a Look"><span class="switch"></span></span></label>
@@ -1283,15 +1406,15 @@ function renderSettings() {
       <label class="setting-row"><div><strong>Park hours</strong><small>Show today's hours on the park overview.</small></div><span class="setting-switch"><input id="dashboardHoursToggle" type="checkbox" ${state.dashboard.showHours ? "checked" : ""} aria-label="Show park hours"><span class="switch"></span></span></label>
       <label class="setting-row"><div><strong>Crowd pressure</strong><small>Show the estimate when enough reliable data exists.</small></div><span class="setting-switch"><input id="dashboardCrowdToggle" type="checkbox" ${state.dashboard.showCrowd ? "checked" : ""} aria-label="Show crowd pressure"><span class="switch"></span></span></label>
     </section>
-    <div class="settings-section-title">Customization</div>
+    <div class="settings-section-title" role="heading" aria-level="3">Customization</div>
     <section class="settings-group liquid-glass">
       <label class="setting-row"><div><strong>Appearance</strong><small>Follow your system, or pick light or dark yourself.</small></div><select id="themeSelect"><option value="system" ${state.theme === "system" ? "selected" : ""}>System</option><option value="dark" ${state.theme === "dark" ? "selected" : ""}>Dark</option><option value="light" ${state.theme === "light" ? "selected" : ""}>Light</option></select></label>
-      <div class="setting-row accent-setting"><div><strong>Accent color</strong><small>Changes the highlights and glow. Purely vibes.</small></div><div class="accent-picker" role="group" aria-label="Accent color">${ACCENTS.map((accent) => `<button type="button" class="accent-swatch accent-${accent.id} ${state.accent === accent.id ? "active" : ""}" data-accent-choice="${accent.id}" aria-label="${accent.label}" aria-pressed="${state.accent === accent.id}"><span></span></button>`).join("")}</div></div>
+      <div class="setting-row accent-setting"><div><strong>Accent color</strong><small>Choose a highlight color for controls and charts.</small></div><div class="accent-picker" role="group" aria-label="Accent color">${ACCENTS.map((accent) => `<button type="button" class="accent-swatch accent-${accent.id} ${state.accent === accent.id ? "active" : ""}" data-accent-choice="${accent.id}" aria-label="${accent.label}" aria-pressed="${state.accent === accent.id}"><span></span></button>`).join("")}</div></div>
       <div class="setting-row glass-style-setting"><div><strong>Glass style</strong><small>Choose a softer frosted look or the clearer refractive Liquid Glass effect.</small></div><div class="glass-style-picker" role="group" aria-label="Glass style"><button type="button" data-glass-style="frosted" aria-pressed="${glassStyleSetting() === "frosted"}" class="${glassStyleSetting() === "frosted" ? "active" : ""}">Frosted</button><button type="button" data-glass-style="liquid" aria-pressed="${glassStyleSetting() === "liquid"}" class="${glassStyleSetting() === "liquid" ? "active" : ""}">Liquid</button></div></div>
       <label class="setting-row local-time-setting"><div><strong>Use my local time</strong><small>Show park hours, event times, and history labels in this device’s time zone. Turn off to use each park’s local time.</small></div><span class="setting-switch"><input id="localTimeToggle" type="checkbox" ${state.useLocalTime ? "checked" : ""} aria-label="Use my local time"><span class="switch"></span></span></label>
       <label class="setting-row seasonal-effects-setting"><div><strong>Seasonal effects</strong><small>Automatically adds subtle holiday ambience when the season rolls around.</small></div><span class="setting-switch"><input id="seasonalEffectsToggle" type="checkbox" ${seasonalEffectsEnabled() ? "checked" : ""} aria-label="Seasonal effects"><span class="switch"></span></span></label>
     </section>
-    <div class="settings-section-title">Status</div>
+    <div class="settings-section-title" role="heading" aria-level="3">Status</div>
     <section class="settings-group liquid-glass status-diagnostics status-summary">
       <div class="setting-row"><div><strong>System</strong><small>${escapeHtml(systemCopy)}</small></div><span class="health-pill ${systemTone}">${escapeHtml(systemLabel)}</span></div>
       <div class="setting-row"><div><strong>Notifications</strong><small>${escapeHtml(notificationsCopy)}</small></div><span class="health-pill ${notificationsTone}">${escapeHtml(notificationsLabel)}</span></div>
@@ -1312,6 +1435,7 @@ function renderSettings() {
     </section>
     <section class="settings-group liquid-glass"><div class="about-row"><strong>Data</strong><p>ThemeParks.wiki is the main live feed. Queue-Times only steps in when a ride is missing. If the data is stale, ParkPulse says so instead of pretending it’s live.</p><a href="https://www.themeparks.wiki/" target="_blank" rel="noopener noreferrer">ThemeParks.wiki ↗</a> · <a href="https://queue-times.com/" target="_blank" rel="noopener noreferrer">Queue-Times ↗</a></div></section>
     <p class="fine-print">ParkPulse is an independent project and is not affiliated with or endorsed by Disney.</p>`;
+  if (focusedSetting) replacementFor(focusedSetting)?.focus({ preventScroll: true });
 }
 function updateWatchBadge() {
   const n = store.snapshot.rules.length;
@@ -1393,17 +1517,33 @@ function renderRideDataUpdate() {
   setTheme();
   bindDynamic();
 }
+function replacementFor(control) {
+  // After a live refresh, match controls by identity, never by list index.
+  if (!control || control.isConnected) return control;
+  if (control.id) return document.getElementById(control.id);
+  const name = control.getAttribute("aria-label");
+  const data = Object.keys(control.dataset);
+  return $$("button,summary", $(".view-panel.active")).find(candidate =>
+    candidate.tagName === control.tagName && candidate.className.split(" ")[0] === control.className.split(" ")[0] &&
+    (data.length ? data.every(key => candidate.dataset[key] === control.dataset[key]) :
+      name ? candidate.getAttribute("aria-label") === name : control.tagName === "SUMMARY"));
+}
 function render() {
+  const focused = document.activeElement;
   store.pruneExpired(false);
   renderExplore(); renderWatching(); renderResorts(); renderSettings();
   updateWatchBadge();
   setTheme(); bindDynamic();
+  if (!focused.isConnected && document.activeElement === document.body) {
+    (replacementFor(focused) || $("#rideSearch", $(".view-panel.active")) || $(".nav-item.active"))?.focus({ preventScroll: true });
+  }
 }
 function bindDynamic() {
   document.querySelectorAll('[data-park]').forEach((b) => b.onclick = () => {
     const parkId = Number(b.dataset.park);
     if (!store.selectPark(parkId)) return;
     nextUpOffset = 0;
+    animateEntry($(".skyline", views.explore));
     if (!rideData.ridesForPark(parkId).length) rideData.refresh({ parkId });
   });
   document.querySelectorAll('[data-resort]').forEach((b) => b.onclick = () => {
@@ -1420,7 +1560,10 @@ function bindDynamic() {
   document.querySelectorAll('[data-next-up-another]').forEach((b) => b.onclick = cycleNextUp);
   bindRideCards(views.explore);
   document.querySelectorAll('[data-dismiss-first-run]').forEach((b) => b.onclick = dismissFirstRun);
-  $$('[data-view-jump]').forEach((b) => b.onclick = () => selectView(b.dataset.viewJump));
+  $$('[data-view-jump]').forEach((b) => b.onclick = () => {
+    selectView(b.dataset.viewJump);
+    $("#mainContent").focus({ preventScroll: true });
+  });
   $$('[data-toggle-favorites]').forEach(b => b.onclick = () => store.update(s => { s.favoritesOnly = !s.favoritesOnly; }, 'filter'));
   $$('[data-toggle-open]').forEach((b) => b.onclick = () => store.update((s) => { s.openOnly = !s.openOnly; }, "filter"));
   const search = $("#rideSearch"); if (search) search.oninput = () => store.update((s) => { s.query = search.value; }, "search");
@@ -1516,8 +1659,8 @@ async function shareRide(id) {
     toast("Couldn’t share this ride.");
   }
 }
-function focusableInSheet() {
-  return $$('button:not([disabled]), select:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])', sheet)
+function focusableInSheet(dialog) {
+  return $$('button:not([disabled]), select:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])', dialog)
     .filter((el) => !el.classList.contains("hidden") && el.offsetParent !== null);
 }
 function handleDialogKeydown(event) {
@@ -1526,7 +1669,8 @@ function handleDialogKeydown(event) {
     closeInstallHelp();
     return;
   }
-  if (sheet.classList.contains("hidden")) return;
+  const dialog = !installHelpSheet.classList.contains("hidden") ? installHelpSheet : sheet;
+  if (dialog.classList.contains("hidden")) return;
   if (event.key === "Escape") {
     event.preventDefault();
     closeSheet();
@@ -1534,7 +1678,7 @@ function handleDialogKeydown(event) {
   }
   if (event.key !== "Tab") return;
 
-  const focusable = focusableInSheet();
+  const focusable = focusableInSheet(dialog);
   if (!focusable.length) return;
   const first = focusable[0];
   const last = focusable[focusable.length - 1];
@@ -1564,7 +1708,7 @@ function openRide(id) {
     <section class="ride-history"><div class="history-heading"><h3>Wait history</h3><select id="historyRange" aria-label="History range"><option value="today">Today</option><option value="7d">7 days</option><option value="30d">30 days</option></select></div><div id="rideHistory" aria-live="polite"></div></section>
     <form id="watchForm">
       <label class="toggle-row"><div><strong>Notify when it reopens</strong><small>Useful when a ride goes down.</small></div><input id="reopenToggle" type="checkbox" ${existing?.reopen !== false ? "checked" : ""}><span class="switch"></span></label>
-      <div class="threshold-block"><div class="threshold-head"><div><strong>Wait-time target</strong><small>Buzz me when the wait drops to this or better:</small></div><button id="thresholdToggle" class="mini-toggle ${existing?.threshold ? "active" : ""}" type="button">${existing?.threshold ? "On" : "Off"}</button></div><div id="thresholdControls" class="threshold-controls ${existing?.threshold ? "" : "disabled"}"><button type="button" data-step="-5">−</button><output id="thresholdValue">${existing?.threshold || 30}</output><span>min</span><button type="button" data-step="5">+</button></div></div>
+      <div class="threshold-block"><div class="threshold-head"><div><strong>Wait-time target</strong><small>Buzz me when the wait drops to this or better:</small></div><button id="thresholdToggle" aria-label="Wait-time target" aria-controls="thresholdControls" class="mini-toggle ${existing?.threshold ? "active" : ""}" type="button">${existing?.threshold ? "On" : "Off"}</button></div><div id="thresholdControls" class="threshold-controls ${existing?.threshold ? "" : "disabled"}"><button type="button" aria-label="Decrease target by five minutes" data-step="-5">−</button><output id="thresholdValue">${existing?.threshold || 30}</output><span>min</span><button type="button" aria-label="Increase target by five minutes" data-step="5">+</button></div></div>
       <label class="duration-row"><span><strong>Watch for</strong><small>Pick how long ParkPulse should keep checking.</small></span><select id="durationSelect">${existing ? `<option value="keep" selected>Keep current expiration</option>` : ""}<option value="today">Today</option><option value="3h">3 hours</option><option value="forever" >Until disabled</option></select></label>
       <button class="primary-button" type="submit">${existing ? "Save watch" : "Start watching"}</button>
       ${existing ? `<button class="danger-text" type="button" data-remove-current>Stop watching this ride</button>` : ""}
@@ -1574,6 +1718,7 @@ function openRide(id) {
   backdrop.classList.remove("hidden");
   backdrop.setAttribute("aria-hidden", "false");
   document.body.classList.add("sheet-open");
+  $("#app").inert = true;
   $('[data-share-ride]', sheet)?.addEventListener("click", () => shareRide(id));
   $('[data-shared-install]', sheet)?.addEventListener("click", installApp);
   requestAnimationFrame(() => $('[data-close-sheet]', sheet)?.focus({ preventScroll: true }));
@@ -1581,7 +1726,15 @@ function openRide(id) {
   loadRideHistory(id);
   $('#historyRange', sheet).onchange = event => loadRideHistory(id, event.target.value);
   let thresholdEnabled = Boolean(existing?.threshold), threshold = Number(existing?.threshold || 30);
-  const refreshThreshold = () => { $("#thresholdValue").textContent = threshold; $("#thresholdControls").classList.toggle("disabled", !thresholdEnabled); $("#thresholdToggle").classList.toggle("active", thresholdEnabled); $("#thresholdToggle").textContent = thresholdEnabled ? "On" : "Off"; };
+  const refreshThreshold = () => {
+    $("#thresholdValue").textContent = threshold;
+    $("#thresholdControls").classList.toggle("disabled", !thresholdEnabled);
+    $("#thresholdToggle").classList.toggle("active", thresholdEnabled);
+    $("#thresholdToggle").setAttribute("aria-pressed", String(thresholdEnabled));
+    $("#thresholdToggle").textContent = thresholdEnabled ? "On" : "Off";
+    $$("[data-step]", sheet).forEach(button => { button.disabled = !thresholdEnabled; });
+  };
+  refreshThreshold();
   $("#thresholdToggle").onclick = () => { thresholdEnabled = !thresholdEnabled; refreshThreshold(); };
   $$('[data-step]', sheet).forEach((b) => b.onclick = () => { threshold = Math.max(5, Math.min(300, threshold + Number(b.dataset.step))); refreshThreshold(); });
   $('[data-close-sheet]').onclick = closeSheet; backdrop.onclick = closeSheet;
@@ -1651,7 +1804,7 @@ async function loadRideHistory(id, range = "today") {
   const average = Math.round(waits.reduce((sum, value) => sum + value, 0) / waits.length);
   const axisMax = Math.max(15, Math.ceil(high / 15) * 15);
   const start = Date.parse(data.startAt), end = Date.parse(data.endAt);
-  const plot = { left: 46, right: 590, top: 10, bottom: 130 };
+  const plot = { left: 48, right: 410, top: 12, bottom: 130 };
   const x = p => plot.left + (p.time - start) / Math.max(1, end - start) * (plot.right - plot.left);
   const yValue = value => plot.bottom - value / axisMax * (plot.bottom - plot.top);
   const y = p => yValue(p.waitTime);
@@ -1697,18 +1850,18 @@ async function loadRideHistory(id, range = "today") {
   const historyTimeZone = displayTimeZone(data.timezone, store.snapshot.useLocalTime);
   const timeFormat = value => new Date(value).toLocaleString([], { timeZone: historyTimeZone, hour: "numeric" });
   const dateFormat = value => new Date(value).toLocaleString([], { timeZone: historyTimeZone, month: "short", day: "numeric" });
-  const xTickCount = range === "today" ? 4 : 5;
+  const xTickCount = 3;
   const xTicks = Array.from({ length: xTickCount }, (_, index) => {
     const ratio = xTickCount === 1 ? 0 : index / (xTickCount - 1);
     const timestamp = start + (end - start) * ratio;
     const px = plot.left + (plot.right - plot.left) * ratio;
     const label = range === "today" ? timeFormat(timestamp) : dateFormat(timestamp);
-    return `<text class="history-x-label" x="${px.toFixed(2)}" y="144" text-anchor="${index === 0 ? "start" : index === xTickCount - 1 ? "end" : "middle"}">${escapeHtml(label)}</text>`;
+    return `<text class="history-x-label" x="${px.toFixed(2)}" y="153" text-anchor="${index === 0 ? "start" : index === xTickCount - 1 ? "end" : "middle"}">${escapeHtml(label)}</text>`;
   }).join("");
 
   host.innerHTML = `
     <div class="history-chart-wrap">
-      <svg class="history-chart" viewBox="0 0 600 150" role="img" aria-label="Wait history from ${low} to ${high} minutes, averaging ${average} minutes. Continuous samples are connected; closures and missing stretches remain gaps.">
+      <svg class="history-chart" viewBox="0 0 420 160" role="img" aria-label="Wait history from ${low} to ${high} minutes, averaging ${average} minutes. Continuous samples are connected; closures and missing stretches remain gaps.">
         ${grid}${averageLine}${lines}${dots}${xTicks}
       </svg>
     </div>
@@ -1727,9 +1880,10 @@ function closeSheet() {
   backdrop.classList.add("hidden");
   backdrop.setAttribute("aria-hidden", "true");
   document.body.classList.remove("sheet-open");
+  $("#app").inert = false;
   const returnTo = sheetReturnFocus;
   sheetReturnFocus = null;
-  if (returnTo?.isConnected) requestAnimationFrame(() => returnTo.focus({ preventScroll: true }));
+  if (returnTo) requestAnimationFrame(() => (replacementFor(returnTo) || $(".nav-item.active"))?.focus({ preventScroll: true }));
 }
 const SHEET_DISMISS_TRIGGER = 96;
 let sheetGesture = null;
@@ -1990,9 +2144,11 @@ function closeInstallHelp() {
   installHelpBackdrop?.classList.add("hidden");
   installHelpBackdrop?.setAttribute("aria-hidden", "true");
   document.body.classList.remove("install-help-open");
+  sheet.inert = false;
+  $("#app").inert = !sheet.classList.contains("hidden");
   const returnTo = installHelpReturnFocus;
   installHelpReturnFocus = null;
-  if (returnTo?.isConnected) requestAnimationFrame(() => returnTo.focus({ preventScroll: true }));
+  if (returnTo) requestAnimationFrame(() => (replacementFor(returnTo) || $(".nav-item.active"))?.focus({ preventScroll: true }));
 }
 function openInstallHelp() {
   if (!installHelpSheet || !installHelpBackdrop) {
@@ -2032,6 +2188,7 @@ function openInstallHelp() {
   installHelpBackdrop.classList.remove("hidden");
   installHelpBackdrop.setAttribute("aria-hidden", "false");
   document.body.classList.add("install-help-open");
+  $("#app").inert = sheet.inert = true;
 
   $$("[data-close-install-help]", installHelpSheet).forEach((button) => button.onclick = closeInstallHelp);
   installHelpBackdrop.onclick = closeInstallHelp;
@@ -2056,37 +2213,9 @@ async function installApp() {
   toast("Use your browser menu → Install ParkPulse.");
 }
 
-let liquidGlassMotionFrame = 0;
-const liquidGlassMotionMedia = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-
-function updateLiquidGlassMotion() {
-  liquidGlassMotionFrame = 0;
-  const root = document.documentElement;
-  if (liquidGlassMotionMedia?.matches) {
-    root.style.setProperty("--glass-scroll-x", "0px");
-    root.style.setProperty("--glass-scroll-y", "0px");
-    return;
-  }
-
-  const scrollY = window.scrollY || 0;
-  root.style.setProperty("--glass-scroll-x", `${(Math.sin(scrollY / 260) * 7).toFixed(2)}px`);
-  root.style.setProperty("--glass-scroll-y", `${(Math.cos(scrollY / 340) * 2.5).toFixed(2)}px`);
-}
-
-function queueLiquidGlassMotion() {
-  if (liquidGlassMotionFrame) return;
-  liquidGlassMotionFrame = requestAnimationFrame(updateLiquidGlassMotion);
-}
-
-function setupLiquidGlassMotion() {
-  updateLiquidGlassMotion();
-  window.addEventListener("scroll", queueLiquidGlassMotion, { passive: true });
-  liquidGlassMotionMedia?.addEventListener?.("change", queueLiquidGlassMotion);
-}
-
 async function init() {
   setTheme();
-  setupLiquidGlassMotion();
+  window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener("change", () => setTheme(true));
   setupPullToRefresh();
   setupSheetDismissGesture();
   if ("serviceWorker" in navigator) {
@@ -2147,10 +2276,12 @@ async function init() {
   window.addEventListener("focus", checkForAppUpdate);
   window.addEventListener("keydown", handleDialogKeydown);
   rideData.addEventListener("update", () => {
+    $("#refreshButton").setAttribute("aria-busy", "false");
     renderRideDataUpdate();
     renderStatusBanner();
   });
   rideData.addEventListener("status", () => {
+    $("#refreshButton").setAttribute("aria-busy", "true");
     renderRefreshCopy();
     if (!rideData.ridesForPark(store.snapshot.selectedParkId).length) renderRideResults();
     renderStatusBanner();

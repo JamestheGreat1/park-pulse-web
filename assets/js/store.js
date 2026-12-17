@@ -1,4 +1,4 @@
-import { PARKS, RESORTS, parksForResort, resortForPark } from "./catalog.js?v=2.2.0";
+import { PARKS, RESORTS, parksForResort, resortForPark } from "./catalog.js?v=2.2.1";
 
 const KEY = "parkpulse.rideWatcher.v1";
 
@@ -171,7 +171,7 @@ export class Store extends EventTarget {
     this.update(state => {
       const id = String(rideId);
       state.favorites = state.favorites.includes(id) ? state.favorites.filter(item => item !== id) : [...state.favorites, id];
-    }, "preferences");
+    }, "favorite");
   }
   ruleForRide(rideId) {
     this.pruneExpired(false);

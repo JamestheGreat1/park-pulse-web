@@ -18,14 +18,16 @@ test("responsive dashboard preserves park-state behavior and both layout modes",
   const shared = [
     "parkOperatingState", "closedParkReason", "parkFeatureMarkup",
     "crowdPresentation",
-    // The stable event handoff intentionally differs from the 2.1 preview.
-    // Test its rendered behavior in browser-smoke and regressions instead.
-    "renderRideDataUpdate",
   ];
   for (const name of shared) {
     assert.equal(functionBody(app, name), functionBody(preview, name),
       "Dashboard drift between release candidate and accepted preview: " + name);
   }
+  // Search and sorting both keep their native controls during a refresh.
+  const refresh = functionBody(app, "renderRideDataUpdate");
+  assert.match(refresh, /#rideSearch, #sortSelect/);
+  assert.equal(refresh.slice(refresh.indexOf("  renderRideResults();")),
+    functionBody(preview, "renderRideDataUpdate").split("return render();\n")[1]);
   // Live watch titles follow the selected provider name after 2.1.0.
   assert.match(app, /function watchDisplayName\(/);
   assert.match(app, /watchDisplayName\(rule, ride\)/);

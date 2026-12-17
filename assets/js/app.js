@@ -1,8 +1,8 @@
-import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.2.0";
-import { store } from "./store.js?v=2.2.0";
-import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.2.0";
-import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.2.0";
-import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.2.0";
+import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.2.1";
+import { store } from "./store.js?v=2.2.1";
+import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.2.1";
+import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.2.1";
+import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.2.1";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -13,7 +13,7 @@ const installHelpSheet = $("#installHelpSheet");
 const installHelpBackdrop = $("#installHelpBackdrop");
 const pullRefresh = $("#pullRefresh");
 const pullRefreshLabel = $("#pullRefreshLabel");
-const APP_VERSION = "2.2.0";
+const APP_VERSION = "2.2.1";
 let installPrompt = null;
 let pushOn = false;
 let rulesSynced = false;
@@ -125,6 +125,7 @@ function setupPullToRefresh() {
 
   window.addEventListener("touchstart", (event) => {
     if (
+      event.target.closest?.("select") ||
       !pullRefreshAvailable() ||
       pullRefreshing ||
       rideData.refreshing ||
@@ -761,7 +762,7 @@ function rideStatus(ride) {
 }
 function toast(message) {
   const el = document.createElement("div");
-  el.className = "toast liquid-glass"; el.textContent = message; $("#toastRegion").append(el);
+  el.className = "toast"; el.textContent = message; $("#toastRegion").append(el);
   requestAnimationFrame(() => el.classList.add("show"));
   setTimeout(() => { el.classList.remove("show"); setTimeout(() => el.remove(), 250); }, 2600);
 }
@@ -1016,7 +1017,7 @@ function bindRideCards(root = views.explore) {
     button.onclick = () => store.toggleFavorite(button.dataset.favorite);
   });
   root.querySelectorAll('[data-open-ride]').forEach((button) => {
-    button.onclick = () => openRide(button.dataset.openRide);
+    button.onclick = () => openRide(button.dataset.openRide, button);
   });
 }
 function renderRideResults() {
@@ -1125,7 +1126,31 @@ function updateResultCount() {
   $(".result-count", views.explore).textContent = count ? String(count) : "";
 }
 
+// The dashboard gets fresh markup on park changes. Carry the visible
+// highlight position across renders, including a tap midway through a slide.
+function parkHighlightPosition() {
+  const highlight = $(".park-selection", views.explore);
+  if (!highlight || !highlight.offsetWidth) return null;
+  const strip = highlight.closest(".park-strip");
+  const box = strip.getBoundingClientRect();
+  const mark = highlight.getBoundingClientRect();
+  return { x:(mark.left-box.left)/box.width, y:(mark.top-box.top)/box.height };
+}
+function slideParkHighlight(previous) {
+  if (!previous || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const current = parkHighlightPosition();
+  if (!current) return;
+  const strip = $(".park-strip", views.explore);
+  const dx = (previous.x-current.x)*strip.offsetWidth;
+  const dy = (previous.y-current.y)*strip.offsetHeight;
+  if (Math.abs(dx)+Math.abs(dy)<1) return;
+  $(".park-selection", strip).animate?.(
+    [{ transform:`translate(${dx}px,${dy}px)` }, { transform:"translate(0,0)" }],
+    { duration:255, easing:"cubic-bezier(.28,.78,.24,1)" }
+  );
+}
 function renderExplore() {
+  const previous = parkHighlightPosition();
   const state = store.snapshot;
   const schedule = rideData.hoursForPark(state.selectedParkId);
   const status = parkOperatingState(schedule);
@@ -1152,7 +1177,7 @@ function renderExplore() {
       ${parksForResort(state.selectedResortId).map((p) => {
         const chipStatus = parkOperatingState(rideData.hoursForPark(p.id));
         const statusLabel = chipStatus.key === "unknown" ? "" : `, ${chipStatus.label.toLowerCase()}`;
-        return `<button type="button" class="park-chip ${p.id === state.selectedParkId ? "active" : ""}" data-park="${p.id}" aria-pressed="${p.id === state.selectedParkId}" aria-label="${escapeHtml(p.name + statusLabel)}">${parkIcon(p)}<span>${p.short}</span><span class="park-chip-status ${parkChipStatusClass(chipStatus)}" aria-hidden="true"></span></button>`;
+        return `<button type="button" class="park-chip ${p.id === state.selectedParkId ? "active" : ""}" data-park="${p.id}" aria-pressed="${p.id === state.selectedParkId}" aria-label="${escapeHtml(p.name + statusLabel)}">${p.id === state.selectedParkId ? '<span class="park-selection" aria-hidden="true"></span>' : ""}${parkIcon(p)}<span>${p.short}</span><span class="park-chip-status ${parkChipStatusClass(chipStatus)}" aria-hidden="true"></span></button>`;
       }).join("")}
     </div>
       </div>
@@ -1171,6 +1196,7 @@ function renderExplore() {
     </div>
     <div class="section-heading dashboard-ride-heading"><div class="park-heading-copy"><h2>Attractions</h2><span class="result-count" role="status" aria-label="Matching attractions"></span></div></div>
     <div class="ride-list">${rideListMarkup(state)}</div>`;
+  slideParkHighlight(previous);
   frameGlassPhoto($(".dashboard-overview", views.explore));
   updateResultCount();
 }
@@ -1223,6 +1249,13 @@ async function refreshAnalyticsState() {
 
 function renderSettings() {
   const focusedSetting = views.settings.contains(document.activeElement) ? document.activeElement : null;
+  // Background health checks can finish while a native settings picker is open.
+  if (focusedSetting?.matches("select")) {
+    focusedSetting.onblur = () => queueMicrotask(() => {
+      if (focusedSetting.isConnected) { renderSettings(); bindDynamic(); }
+    });
+    return;
+  }
   const state = store.snapshot;
   const permission = "Notification" in window ? Notification.permission : "unsupported";
   const platform = platformInfo();
@@ -1432,6 +1465,17 @@ function renderRefreshCopy() {
   const el = $(".refresh-copy", views.explore);
   if (el) el.textContent = dashboardRefreshCopy();
 }
+function refreshSuggestion(state, schedule = rideData.hoursForPark(state.selectedParkId), status = parkOperatingState(schedule)) {
+  const featureSlot = $(".park-feature-slot", views.explore);
+  // Stale rides and changed waits must also update when search has focus.
+  if (featureSlot) {
+    featureSlot.dataset.parkState = status.key;
+    featureSlot.innerHTML = parkFeatureMarkup(state, schedule, status);
+    bindRideCards(featureSlot);
+    const another = $("[data-next-up-another]", featureSlot);
+    if (another) another.onclick = cycleNextUp;
+  }
+}
 function renderParkHours() {
   const state = store.snapshot;
   const parkId = state.selectedParkId;
@@ -1455,15 +1499,7 @@ function renderParkHours() {
     button.setAttribute("aria-label", park.name + statusLabel);
   });
 
-  const featureSlot = $(".park-feature-slot", views.explore);
-  // Stale rides and changed waits must also update when search has focus.
-  if (featureSlot) {
-    featureSlot.dataset.parkState = status.key;
-    featureSlot.innerHTML = parkFeatureMarkup(state, schedule, status);
-    bindRideCards(featureSlot);
-    const another = $("[data-next-up-another]", featureSlot);
-    if (another) another.onclick = cycleNextUp;
-  }
+  refreshSuggestion(state, schedule, status);
 
   const watches = $(".dashboard-watches", views.explore);
   if (watches) {
@@ -1487,7 +1523,7 @@ function renderParkHours() {
   if (crowdEl) crowdEl.innerHTML = crowdMarkup(rideData.crowdForPark(parkId), schedule);
 }
 function renderRideDataUpdate() {
-  if (document.activeElement?.id !== "rideSearch") return render();
+  if (!document.activeElement?.matches("#rideSearch, #sortSelect")) return renderViews();
   renderRideResults();
   renderRefreshCopy();
   renderParkHours();
@@ -1508,7 +1544,65 @@ function replacementFor(control) {
     (data.length ? data.every(key => candidate.dataset[key] === control.dataset[key]) :
       name ? candidate.getAttribute("aria-label") === name : control.tagName === "SUMMARY"));
 }
+// Changes above the ride list (especially the first or last watch) must not
+// move a ride out from under the user. Measure synchronously, before paint.
+function keepListPosition(update) {
+  const panel = $(".view-panel.active");
+  const list = panel && $(".ride-list, .watch-list", panel);
+  if (!list) return update();
+  const focus = document.activeElement;
+  const origin = replacementFor(sheetReturnFocus) || focus;
+  const target = list.contains(origin) ? origin : null;
+  const top = list.getBoundingClientRect().top;
+  const y = window.scrollY;
+  const buttonTop = target?.getBoundingClientRect().top;
+  const anchorButton = buttonTop >= 0 && buttonTop < window.innerHeight;
+  update();
+  if (!panel.classList.contains("active")) return;
+  const current = $(".ride-list, .watch-list", panel);
+  if (!current) return;
+  const next = replacementFor(target);
+  if (next && target === focus && document.activeElement === document.body) {
+    next.focus({ preventScroll:true });
+  }
+  if (!y || (!anchorButton && top > 0)) return;
+  const shift = anchorButton && next
+    ? next.getBoundingClientRect().top - buttonTop
+    : current.getBoundingClientRect().top - top;
+  if (Math.abs(shift) >= 0.5) window.scrollBy({ top:shift, behavior:"instant" });
+}
+
+// A star changes the recommendation, but never the order of the rides.
+// Leave the original card and its focus intact unless the filter removes it.
+function updateFavorites() {
+  const state = store.snapshot;
+  for (const button of $$("[data-favorite]", views.explore)) {
+    const active = state.favorites.includes(button.dataset.favorite);
+    if (button.classList.contains("active") === active) continue;
+    if (state.favoritesOnly && !active) {
+      const card = button.closest(".ride-card");
+      const neighbor = card.nextElementSibling || card.previousElementSibling;
+      const focused = document.activeElement === button;
+      card.remove();
+      if (neighbor) updateResultCount();
+      else renderRideResults();
+      if (focused) {
+        const next = neighbor ? $("[data-favorite]", neighbor) : $("[data-toggle-favorites]", views.explore);
+        next.focus({ preventScroll:true });
+      }
+    } else {
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+      const name = $("h3", button.closest(".ride-card")).textContent;
+      button.setAttribute("aria-label", (active ? "Unfavorite " : "Favorite ") + name);
+    }
+  }
+  refreshSuggestion(state);
+}
 function render() {
+  keepListPosition(renderViews);
+}
+function renderViews() {
   const focused = document.activeElement;
   store.pruneExpired(false);
   renderExplore(); renderWatching(); renderResorts(); renderSettings();
@@ -1672,14 +1766,14 @@ function handleDialogKeydown(event) {
   }
 }
 
-function openRide(id) {
+function openRide(id, trigger = null) {
   const ride = rideData.rideById(id);
   const existing = store.ruleForRide(id);
   if (!ride && !existing) return;
   const model = ride || existing;
   sheet.scrollTop = 0;
   sheet.dataset.rideId = String(id);
-  sheetReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  sheetReturnFocus = trigger || document.activeElement;
   sheet.innerHTML = `<div class="sheet-handle"></div><div class="sheet-head"><div><span class="ride-land">${escapeHtml(model.land || parkName(model.parkId))}</span><h2 id="sheetTitle">${escapeHtml(rideDisplayName(model))}</h2></div><div class="sheet-actions"><button class="sheet-action" type="button" data-share-ride="${escapeHtml(id)}" aria-label="Share ${escapeHtml(rideDisplayName(model))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button><button class="sheet-close" type="button" data-close-sheet aria-label="Close">×</button></div></div>
     <div class="sheet-status"><span class="wait ${rideStatus(ride).stale ? "stale" : ride?.isOpen ? "open" : "closed"}">${escapeHtml(rideStatus(ride).wait)}</span><small>${escapeHtml(rideStatus(ride).label)}</small></div>
     ${sharedRidePwaHint(id)}
@@ -1718,7 +1812,11 @@ function openRide(id) {
   $("#thresholdToggle").onclick = () => { thresholdEnabled = !thresholdEnabled; refreshThreshold(); };
   $$('[data-step]', sheet).forEach((b) => b.onclick = () => { threshold = Math.max(5, Math.min(300, threshold + Number(b.dataset.step))); refreshThreshold(); });
   $('[data-close-sheet]').onclick = closeSheet; backdrop.onclick = closeSheet;
-  $('[data-remove-current]', sheet)?.addEventListener("click", async () => { store.removeRule(id); const synced = await safeSync(); closeSheet(); if (synced) toast("Watch removed"); });
+  $('[data-remove-current]', sheet)?.addEventListener("click", async () => {
+    store.removeRule(id);
+    closeSheet();
+    if (await safeSync()) toast("Watch removed");
+  });
   $("#watchForm").onsubmit = async (event) => {
     event.preventDefault();
     const reopen = $("#reopenToggle").checked;
@@ -1726,10 +1824,10 @@ function openRide(id) {
     if (!reopen && !waitTarget) return toast("Choose at least one alert.");
     const duration = $("#durationSelect").value;
     store.saveRule({ rideId: id, parkId: model.parkId, rideName: rideDisplayName(model), canonicalName: model.canonicalName || rideDisplayName(model), land: model.land || "", reopen, threshold: waitTarget, expiresAt: duration === "keep" ? existing.expiresAt : durationExpiry(duration, model.parkId), createdAt: existing?.createdAt || Date.now() });
+    closeSheet();
     if (store.storageAvailable === false) toast("Watch kept for this session only. Storage unavailable.");
     else if (!pushOn) toast("Watch saved — turn on notifications if you want it to buzz you.");
-    else { if (await safeSync()) toast("Watch saved"); }
-    closeSheet();
+    else if (await safeSync()) toast("Watch saved");
   };
 }
 async function loadRideInsights(id) {
@@ -1863,14 +1961,18 @@ function closeSheet() {
   $("#app").inert = false;
   const returnTo = sheetReturnFocus;
   sheetReturnFocus = null;
-  if (returnTo) requestAnimationFrame(() => (replacementFor(returnTo) || $(".nav-item.active"))?.focus({ preventScroll: true }));
+  if (returnTo) requestAnimationFrame(() => {
+    if (sheet.classList.contains("hidden")) {
+      (replacementFor(returnTo) || $(".nav-item.active"))?.focus({ preventScroll:true });
+    }
+  });
 }
 const SHEET_DISMISS_TRIGGER = 96;
 let sheetGesture = null;
 
 function setupSheetDismissGesture() {
   sheet.addEventListener("touchstart", (event) => {
-    if (sheet.classList.contains("hidden") || event.touches.length !== 1 || sheet.scrollTop > 1) {
+    if (sheet.classList.contains("hidden") || event.target.closest?.("select") || event.touches.length !== 1 || sheet.scrollTop > 1) {
       sheetGesture = null;
       return;
     }
@@ -2196,6 +2298,19 @@ async function installApp() {
 async function init() {
   setTheme();
   window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener("change", () => setTheme(true));
+  // End the touch interaction after committing a selection. Keyboard users
+  // retain focus so arrow navigation and Tab continue to work normally.
+  let touchPicker = null;
+  document.addEventListener("pointerdown", event => {
+    touchPicker = event.pointerType === "touch" ? event.target.closest("select") : null;
+  }, true);
+  document.addEventListener("keydown", () => { touchPicker = null; }, true);
+  document.addEventListener("change", event => {
+    if (touchPicker && event.target === touchPicker) {
+      touchPicker = null;
+      event.target.blur();
+    }
+  }, true);
   setupPullToRefresh();
   setupSheetDismissGesture();
   if ("serviceWorker" in navigator) {
@@ -2257,7 +2372,7 @@ async function init() {
   window.addEventListener("keydown", handleDialogKeydown);
   rideData.addEventListener("update", () => {
     $("#refreshButton").setAttribute("aria-busy", "false");
-    renderRideDataUpdate();
+    keepListPosition(renderRideDataUpdate);
     renderStatusBanner();
   });
   rideData.addEventListener("status", () => {
@@ -2278,7 +2393,24 @@ async function init() {
     // the first park on its first visit. RideData queues requests if a
     // different resort is already being fetched.
     if (e.detail.reason === "resort") void refreshRelevantParks();
-    if (e.detail.reason === "search") renderRideResults();
+    if (e.detail.reason === "favorite") keepListPosition(updateFavorites);
+    // Replacing and refocusing a native select can reopen the picker on iOS.
+    else if (["search","sort","filter"].includes(e.detail.reason)) {
+      if (e.detail.reason === "filter") {
+        const state = store.snapshot;
+        for (const [selector, active] of [["[data-toggle-open]", state.openOnly], ["[data-toggle-favorites]", state.favoritesOnly]]) {
+          const control = $(selector, views.explore);
+          control.classList.toggle("active", active);
+          control.setAttribute("aria-pressed", String(active));
+        }
+      }
+      renderRideResults();
+    }
+    else if (e.detail.reason === "theme") setTheme();
+    else if (e.detail.reason === "dashboard") {
+      renderExplore();
+      bindDynamic();
+    }
     else if (e.detail.reason !== "view") render();
   });
   // A shared ride link takes priority over the last displayed park so users
@@ -2311,13 +2443,15 @@ async function init() {
       refreshPushState({ sync: true });
       if (!analyticsState?.ok) refreshAnalyticsState();
     }
-    renderParkHours();
-    renderRefreshCopy();
-    renderRideResults();
-    if (store.snapshot.rules.length) {
-      renderWatching();
-      bindDynamic();
-    }
+    keepListPosition(() => {
+      renderParkHours();
+      renderRefreshCopy();
+      renderRideResults();
+      if (store.snapshot.rules.length) {
+        renderWatching();
+        bindDynamic();
+      }
+    });
   }, 60 * 1000);
 }
 init();

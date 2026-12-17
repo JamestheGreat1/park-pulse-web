@@ -1,3 +1,11 @@
+## 2.2.1 — 2026-12-17
+
+- Slide the selected park highlight like the tab bar, respecting Reduce Motion.
+- Give the park photo more room on desktop when there’s no suggestion or watch summary.
+- Keep your place when you favorite a ride, change a watch or refresh the list.
+- Keep native dropdowns in place when choosing an option and give the labels and arrows more room.
+- Make watch confirmations readable in both glass styles and themes.
+
 ## 2.2.0 — 2026-12-17
 
 - Give all six parks photo headers, responsive layouts and emoji selectors.

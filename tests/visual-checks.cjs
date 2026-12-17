@@ -7,7 +7,7 @@ module.exports = async function visualChecks(browser) {
   page.setDefaultTimeout(5000);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
-  let closed = false;
+  let closed = false, longList = false;
   await context.route("https://**/*", route => {
     const match = new URL(route.request().url()).pathname.match(/park\/(\d+)$/);
     const iso = min => new Date(Date.now()+min*60000).toISOString();
@@ -15,6 +15,7 @@ module.exports = async function visualChecks(browser) {
     const parkId = Number(match[1]);
     const names = ["Space Mountain","Under the Sea – Journey of The Little Mermaid",
       "Guardians of the Galaxy – Mission: BREAKOUT!", "it's a small world", "Jungle Cruise"];
+    if (longList) while (names.length < 32) names.push("Ride "+names.length);
     return route.fulfill({json:{
       parkPulseFormat:2, parkId,
       parkHours:{date:iso(0).slice(0,10),timezone:"UTC",openingTime:iso(-100),closingTime:iso(closed?-10:120)},
@@ -74,7 +75,7 @@ module.exports = async function visualChecks(browser) {
       assert.equal(await page.getAttribute("html","data-accent"),accent);
       colors.push(await page.evaluate(()=>{
         const paint = (selector,part) => getComputedStyle(document.querySelector(selector),part).backgroundColor;
-        return [paint("html"), paint(".ride-card"), paint(".bottom-nav","::before"), paint(".park-chip.active")];
+        return [paint("html"), paint(".ride-card"), paint(".bottom-nav","::before"), paint(".park-selection")];
       }));
     }
     for (const [i,part] of ["canvas","card","nav","park"].entries()) {
@@ -102,6 +103,7 @@ module.exports = async function visualChecks(browser) {
     const selector='[data-park="'+id+'"]';
     await click(selector);
     assert(await focused(selector));
+    assert.equal(await page.locator(".park-selection").evaluate(el=>el.getAnimations().length),0);
     const img = page.locator(".dashboard-overview .park-photo img");
     await img.evaluate(el=>el.decode());
     assert.equal(await img.getAttribute("src"),"./assets/parks/"+photo+".jpg");
@@ -143,6 +145,92 @@ module.exports = async function visualChecks(browser) {
   assert.equal(await page.locator(".dashboard-closed-symbol .park-emoji").textContent(),"🏰");
   assert.equal(await page.locator(".dashboard-stat").count(),0);
   assert.equal(await page.getAttribute("#refreshButton","aria-busy"),"false");
+  // Choosing a native menu item must not replace/refocus the control on touch.
+  const choose = async (id,value) => {
+    const el = page.locator(id);
+    const before = await el.elementHandle();
+    await el.focus();
+    await el.dispatchEvent("pointerdown",{pointerType:"touch"});
+    await el.selectOption(value);
+    assert(await before.evaluate(node => node.isConnected && document.activeElement !== node),id);
+    assert.equal(await el.inputValue(),value);
+    await before.dispose();
+  };
+  await click("#nav-settings");
+  await choose("#themeSelect","dark");
+  await choose("#dashboardDensitySelect","comfortable");
+  await choose("#dashboardDensitySelect","compact");
+  await click("#nav-explore");
+  await choose("#sortSelect","wait");
+  await choose("#sortSelect","recommended");
+  await page.locator("#sortSelect").focus();
+  const sortControl = await page.locator("#sortSelect").elementHandle();
+  longList = true;
+  await page.evaluate(()=>document.querySelector("#refreshButton").click());
+  await page.waitForFunction(()=>document.querySelectorAll(".ride-card").length===32);
+  assert(await sortControl.evaluate(node=>node === document.activeElement));
+  await sortControl.dispose();
+
+  for (const width of [1280,390]) {
+    await page.setViewportSize({width,height:800});
+    if (width===1280) {
+      const aligned = await page.evaluate(()=>{
+        const box = s=>document.querySelector(s).getBoundingClientRect();
+        const hero = box(".dashboard-overview"), filters = box(".toolbar"), parks = box(".park-strip");
+        return Math.abs(hero.right-filters.right)<2 && Math.abs(hero.left-parks.left)<2 &&
+          Math.abs(filters.top-parks.top)<2 && filters.top>=hero.bottom;
+      });
+      assert(aligned,"Empty right column in closed park layout");
+    }
+    const star = page.locator(".favorite-button").nth(23);
+    const bell = page.locator(".ride-card .watch-button").nth(23);
+    await star.evaluate(el=>el.scrollIntoView({block:"center"}));
+    const initial = (await star.boundingBox()).y;
+    const stable = async action => {
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const now = (await star.boundingBox()).y;
+      assert(Math.abs(initial-now)<2,action+" at "+width+"px moved "+(now-initial)+"px");
+    };
+    const original = await star.elementHandle();
+    await star.click();
+    assert.equal(await star.getAttribute("aria-pressed"),"true");
+    await stable("Favorite");
+    await star.click();
+    assert(await original.evaluate(node=>node.isConnected),"Star replaced while toggling");
+    await original.dispose();
+    await stable("Unfavorite");
+    await bell.click();
+    await choose("#historyRange","7d");
+    await choose("#durationSelect","3h");
+    await click("#watchForm [type=submit]");
+    await page.locator("#rideSheet").waitFor({state:"hidden"});
+    await page.locator(".dashboard-watch").waitFor();
+    await stable("First watch");
+    assert(await bell.evaluate(el=>el===document.activeElement));
+    const toast = page.locator(".toast.show").filter({hasText:"Watch saved"}).last();
+    const contrast = await toast.evaluate(el=>{
+      const css=getComputedStyle(el);
+      const luminance = color => color.match(/\d+/g).slice(0,3).reduce((sum, channel, i)=>{
+        const value=Number(channel)/255;
+        return sum+[.2126,.7152,.0722][i]*(value<=.04045?value/12.92:((value+.055)/1.055)**2.4);
+      },0);
+      const a=luminance(css.color), b=luminance(css.backgroundColor);
+      return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+    });
+    assert(contrast>=4.5,"Watch confirmation contrast "+contrast);
+    await page.evaluate(()=>document.querySelector("#refreshButton").click());
+    await page.waitForSelector('#refreshButton[aria-busy="false"]');
+    await stable("Refresh");
+    await bell.click();
+    await click("[data-remove-current]");
+    await page.locator("#rideSheet").waitFor({state:"hidden"});
+    await stable("Last watch removed");
+  }
+  await click("[data-toggle-favorites]");
+  await click(".favorite-button");
+  await page.locator(".ride-list .empty").waitFor();
+  assert(await focused("[data-toggle-favorites]"));
+  await click("[data-toggle-favorites]");
   // Interrupt the slide. No icon or label should change position,
   // and the highlight must finish exactly on the final button.
   await page.emulateMedia({reducedMotion:"no-preference"});
@@ -175,6 +263,39 @@ module.exports = async function visualChecks(browser) {
       assert(Math.max(result.drift,result.offset,result.size)<1,glass+" "+width+" "+JSON.stringify(result));
     }
   }
+  // Interrupt the park selection mid-slide. The glass should carry on from
+  // its current location and land precisely behind the last pressed park.
+  for (const width of [390,1280]) {
+    await page.setViewportSize({width,height:800});
+    for (const [resort, ids] of [["wdw",[8,5,7,6]],["dlr",[17,16,17]]]) {
+      await click("#nav-resorts");
+      await click('[data-resort="'+resort+'"]');
+      await click("#nav-explore");
+      await page.locator(".ride-card").first().waitFor();
+      await page.waitForSelector('#refreshButton[aria-busy="false"]');
+      const motion = await page.evaluate(async ids=>{
+        const mark = () => document.querySelector(".park-selection");
+        let slides=0, jump=0;
+        for (const id of ids) {
+          const start=mark().getBoundingClientRect().left;
+          document.querySelector('[data-park="'+id+'"]').click();
+          const highlight=mark();
+          const animation=highlight.getAnimations()[0];
+          if (animation) {
+            slides++;
+            jump=Math.max(jump,Math.abs(highlight.getBoundingClientRect().left-start));
+            animation.currentTime = 90;
+          }
+        }
+        await Promise.allSettled(mark().getAnimations().map(a=>a.finished));
+        const chip=document.querySelector('.park-chip[aria-pressed="true"]');
+        const rect=chip.getBoundingClientRect(), glass=mark().getBoundingClientRect();
+        return {slides,jump,id:Number(chip.dataset.park),offset:Math.abs(rect.left-glass.left),error:Math.abs(rect.width-glass.width)};
+      },ids);
+      assert(motion.slides>=2 && motion.jump<2 && motion.id===ids.at(-1) &&
+        motion.offset<1 && motion.error<1,JSON.stringify(motion));
+    }
+  }
   // A device that saved the old True Black option keeps its watches and accent.
   await page.evaluate(() => localStorage.setItem("parkpulse.rideWatcher.v1", JSON.stringify({
     theme:"oled", activeView:"settings", accent:"violet", favorites:["6:0"],
@@ -190,5 +311,5 @@ module.exports = async function visualChecks(browser) {
   assert.equal(saved.rules[0].threshold,25);
   assert.deepEqual(errors,[]);
   await context.close();
-  console.log("PASS: responsive views, enlarged text, touch targets, accent colors, park emoji, interrupted navigation, reduced motion, search, closed park, keyboard and focus restoration");
+  console.log("PASS: responsive views, enlarged text, touch targets, accent colors, park emoji, interrupted tab and park slides, reduced motion, dropdowns, watch contrast, scroll position, keyboard and focus restoration");
 };

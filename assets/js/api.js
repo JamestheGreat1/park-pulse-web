@@ -1,4 +1,4 @@
-import { PARKS, isSingleRiderName, normalizeRideName } from "./data.js?v=2.2.4";
+import { PARKS, isSingleRiderName, normalizeRideName } from "./data.js?v=2.2.5";
 
 const config = window.PARKPULSE_CONFIG || {};
 export const workerBase = String(config.WORKER_BASE || "").replace(/\/$/, "");
@@ -14,7 +14,11 @@ async function fetchJson(url, options = {}) {
       headers: { Accept: "application/json", ...(options.headers || {}) },
       cache: "no-store"
     });
-    if (!response.ok) throw new Error(`Request failed (${response.status})`);
+    if (!response.ok) {
+      const error = new Error(`Request failed (${response.status})`);
+      error.status = response.status;
+      throw error;
+    }
     return await response.json();
   } finally {
     clearTimeout(timer);
@@ -150,6 +154,7 @@ export class RideData extends EventTarget {
     this.refreshing = false;
     this.pendingParkIds = new Set();
     this.error = null;
+    this.failures = new Map();
     this.sourceSummary = null;
     try {
       const saved = JSON.parse(localStorage.getItem("parkpulse.lastGoodRides.v1") || "null");
@@ -223,9 +228,17 @@ export class RideData extends EventTarget {
 
       let ok = 0;
       const checkedAt = new Date().toISOString();
-      for (const result of results) {
-        if (result.status === "fulfilled") {
+      for (const [index, result] of results.entries()) {
+        if (result.status === "rejected") {
+          const error = result.reason;
+          const reason = error?.name === "AbortError" ? "timeout"
+            : [401, 403].includes(error?.status) ? "denied"
+            : error?.status === 429 ? "busy"
+            : error?.name === "TypeError" ? "connection" : "feed";
+          this.failures.set(targets[index].id, reason);
+        } else {
           const [id, data] = result.value;
+          this.failures.delete(id);
           this.byPark.set(id, data.rides || []);
           this.checkedByPark.set(id, checkedAt);
           this.hoursByPark.set(id, data.parkHours || null);

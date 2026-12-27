@@ -8,7 +8,13 @@ Open it, see what looks good right now, save the rides you care about, and let P
 
 A short wait is not always a *good* wait. A 45-minute line can be great for one ride and terrible for another. ParkPulse tries to give that number some context.
 
-**[Open ParkPulse](https://app.useparkpulse.com/) · [Visit the site](https://useparkpulse.com/) · Version 2.2.4**
+**[Open ParkPulse](https://app.useparkpulse.com/) · [Visit the site](https://useparkpulse.com/) · Version 2.2.5**
+
+## New in 2.2.5
+
+The park overview lines up on smaller screens, and timestamps and navigation labels are easier to read. If a park can’t refresh, ParkPulse tells you which one and whether you’re looking at saved waits. Pulling down checks the park you’re viewing.
+
+Shared rides include the park name in the share text. Apps that show a link preview can use the ParkPulse logo. The link still opens the ride you picked.
 
 ## New in 2.2.4
 

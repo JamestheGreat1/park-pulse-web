@@ -1,3 +1,11 @@
+## 2.2.5 — 2026-12-27 (UI polish)
+
+- Align overview values when a label wraps. Improve small text, selected controls and keyboard focus in both glass styles.
+- Show which parks failed to refresh and distinguish connection, timeout, access and service errors. Keep search results and pull-to-refresh feedback specific to the selected park.
+- Keep your place in the list when a refresh banner appears or disappears.
+- Add a shared ParkPulse preview image and include the park in ride share text. Show an error if copying fails.
+- Keep Worker 2.0.6 and the existing database, notification subscriptions and saved preferences.
+
 ## 2.2.4 — 2026-12-17 (Worker 2.0.6)
 
 - Refresh the current wait, status, trend and selected history range while a ride is open. Keep unsaved watch settings in place.

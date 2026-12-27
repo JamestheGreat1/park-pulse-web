@@ -47,6 +47,11 @@ module.exports = async function visualChecks(browser) {
           el.matches("button,select") && (r.width<43.99 || r.height<43.99) ? "touch target" : "";
         if (reason) problems.push([reason, el.className || el.id, r.width, r.height, el.scrollWidth]);
       }
+      const values = [...document.querySelectorAll(".dashboard-stat-value")]
+        .map(el=>el.getBoundingClientRect()).filter(r=>r.width);
+      if (values.length && values[0].left !== values.at(-1).left &&
+          getComputedStyle(document.querySelector(".dashboard-metrics")).gridAutoFlow === "column" &&
+          values.some(r=>Math.abs(r.top-values[0].top)>1)) problems.push("misaligned overview values");
       if (document.getAnimations().some(a => a.playState==="running")) problems.push("motion still active");
       return problems;
     },scale);

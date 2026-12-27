@@ -1490,7 +1490,7 @@ test('2.1 dashboard is optional and local while ride browsing remains always ava
 test('Explore distinguishes initial or retry loading, search results, and feed errors', () => {
   const app = fs.readFileSync(new URL('../assets/js/app.js', import.meta.url), 'utf8');
   let parkRides = [];
-  const rideData = { ridesForPark: () => parkRides, refreshing: false, updatedAt: null, error: null };
+  const rideData = { ridesForPark: () => parkRides, failures: new Map(), refreshing: false, updatedAt: null, error: null };
   const render = vm.runInNewContext(
     app.slice(app.indexOf('function rideListMarkup('), app.indexOf('function bindRideCards(')) + ';rideListMarkup',
     { rideData, sortedRides: (rides, state) => state.query ? [] : rides, rideCard: ride => ride.name, escapeHtml: String }
@@ -1501,7 +1501,12 @@ test('Explore distinguishes initial or retry loading, search results, and feed e
   assert.match(render(state), /Loading live waits/);
   rideData.refreshing = false;
   rideData.error = "ParkPulse couldn't reach live ride data.";
-  assert.match(render(state), /couldn't reach live ride data/);
+  rideData.failures.set(6, "connection");
+  assert.match(render(state), /No saved waits/);
+  parkRides = [{ name: 'Test Mountain' }];
+  assert.match(render({ ...state, query: 'unmatched' }), /No rides match/);
+  parkRides = [];
+  rideData.failures.clear();
   rideData.refreshing = true;
   assert.match(render(state), /Loading live waits/);
   rideData.refreshing = false;
@@ -1523,7 +1528,7 @@ test('time-zone setting describes the chosen park time rather than Orlando', () 
 test('freshness copy distinguishes the park check, wait posts, and status updates', () => {
   const code = app.slice(app.indexOf('function dashboardRefreshCopy('), app.indexOf('function renderRefreshCopy('))
     + app.slice(app.indexOf('function rideStatus('), app.indexOf('function toast('));
-  const rideData = { refreshing: false, updatedAt: 'app', checkedAt() { return this.updatedAt; } };
+  const rideData = { refreshing: false, failures: new Map(), updatedAt: 'app', checkedAt() { return this.updatedAt; } };
   const ctx = vm.createContext({
     rideData, store: { snapshot: {selectedParkId: 6} }, relativeTime: timestamp => timestamp === 'app' ? 'just now' : '5m ago',
     isRideStale: ride => Boolean(ride.stale), minutesLabel: String
@@ -1537,6 +1542,7 @@ test('freshness copy distinguishes the park check, wait posts, and status update
   rideData.refreshing = true;
   assert.equal(vm.runInContext('dashboardRefreshCopy()', ctx), 'Checking…');
   Object.assign(rideData, { refreshing: false, updatedAt: null, error: 'feed unavailable' });
+  rideData.failures.set(6, 'feed');
   assert.equal(vm.runInContext('dashboardRefreshCopy()', ctx), 'Check unavailable');
 });
 
@@ -1613,4 +1619,43 @@ test('overlapping resort refreshes only queue parks outside the current request'
   await first;
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(calls,[5,6,16]);
+});
+
+test('refresh messages reflect the affected parks and only mention real saved waits', () => {
+  const rideData = { failures: new Map(), ridesForPark: id => id === 5 ? [{}] : [] };
+  const navigator = { onLine: true };
+  const message = vm.runInNewContext(
+    app.slice(app.indexOf('function refreshIssue('), app.indexOf('function renderStatusBanner(')) + ';refreshIssue',
+    { rideData, navigator, parkIdsToRefresh: () => [6, 5], parkName: id => id === 6 ? 'Magic Kingdom' : 'EPCOT' }
+  );
+  rideData.failures.set(16, 'timeout');
+  assert.equal(message(), '');
+  for (const [reason, copy] of [['timeout', /timed out/], ['denied', /denied access/],
+    ['busy', /Too many requests/], ['connection', /reach/], ['feed', /unavailable/]]) {
+    rideData.failures.set(6, reason);
+    assert.match(message(), copy);
+    assert.match(message(), /Magic Kingdom/);
+    assert.doesNotMatch(message(), /saved/i);
+  }
+  rideData.failures.set(5, 'connection');
+  assert.match(message(), /All parks.*Saved waits/);
+  rideData.failures.delete(6);
+  assert.match(message(), /EPCOT.*Saved waits/);
+  navigator.onLine = false;
+  rideData.ridesForPark = () => [];
+  assert.match(message(), /offline.*Reconnect/);
+});
+
+test('a successful sibling park cannot make a failed pull-to-refresh look successful', async () => {
+  const rideData = { checkedAt: id => id === 6 ? 'old' : 'new', updatedAt: 'old' };
+  const pullRefreshLabel = {};
+  const result = vm.runInNewContext(
+    app.slice(app.indexOf('async function triggerPullRefresh('), app.indexOf('function setupPullToRefresh(')) + ';triggerPullRefresh',
+    { rideData, store: { snapshot: {selectedParkId:6} }, pullRefreshAvailable: () => true,
+      pullRefreshing:false, pullRefreshLabel, pullRefresh: { classList: { add(){}, remove(){} }, style: { setProperty(){} } },
+      document: { body: { classList: {remove(){}} } }, resetPullRefresh(){}, setTimeout: fn=>fn(),
+      refreshRelevantParks: async () => { rideData.updatedAt = 'new'; } }
+  );
+  await result();
+  assert.equal(pullRefreshLabel.textContent, "Couldn't refresh");
 });

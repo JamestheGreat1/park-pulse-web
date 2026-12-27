@@ -77,6 +77,13 @@ const ride = { id:"mk:little-mermaid", name:"Under the Sea - Journey of The Litt
     assert.equal(posts(),1,"unchanged browser subscription was rewritten");
     assert.equal(count("/vapid-key"),1);
     await page.locator(".ride-card .watch-button").first().click();
+    await page.evaluate(() => Object.defineProperty(navigator, "share", {
+      value: async payload => { window.sharedRide = payload; }
+    }));
+    await page.locator("[data-share-ride]").click();
+    const shared = await page.evaluate(() => window.sharedRide);
+    assert(shared.text.includes(ride.name) && shared.text.includes("Magic Kingdom"));
+    assert.equal(new URL(shared.url).searchParams.get("ride"), ride.id);
     await page.locator("#historyRange").selectOption("30d");
     await page.locator("#rideHistory .history-chart").waitFor();
     assert.equal(await page.locator(".history-line").count(),2);
@@ -100,6 +107,7 @@ const ride = { id:"mk:little-mermaid", name:"Under the Sea - Journey of The Litt
     assert.ok(before);
     await page.locator("#refreshButton").click();
     await page.locator("[data-banner-action=retry-data]").waitFor();
+    assert.match(await page.innerText("#networkBanner"), /Magic Kingdom.*Saved waits/);
     assert.equal(await stamp(),before,"a sibling park advanced this park's freshness");
     assert.equal(await page.locator(".ride-card").count(),1);
     failPark = false;

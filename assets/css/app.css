@@ -30,7 +30,8 @@
   --day: #0749ac;
   --night: #a1cfff;
   --on-accent: white;
-  --shadow: 0 3px 8px #1e345407, 0 1px 2px #1e345408;
+  --shadow: 0 3px 8px #00000007, 0 1px 2px #00000008;
+  --selection-shadow:0 2px 7px color-mix(in srgb,var(--shade) 20%,transparent);
   --ease: cubic-bezier(.2,.8,.2,1);
   --gap: clamp(12px, 1.45vw, 20px);
   --inset: clamp(14px, 2.4vw, 26px);
@@ -120,14 +121,14 @@ select { background:var(--well); padding:0 .75rem; max-width:100%; font-size:1re
   padding:var(--pad); gap:var(--space); border-radius:25px;
   -webkit-backdrop-filter:blur(22px) saturate(145%); backdrop-filter:blur(22px) saturate(145%);
 }
-.nav-item { justify-content:center; flex-direction:column; gap:3px; min-height:52px; font-size:.72rem; color:var(--muted); border-radius:20px }
+.nav-item { justify-content:center; flex-direction:column; gap:3px; min-height:52px; font-size:.75rem; color:var(--muted); border-radius:20px }
 .bottom-nav:has(#nav-watching.active) { --selected:1 }
 .bottom-nav:has(#nav-resorts.active) { --selected:2 }
 .bottom-nav:has(#nav-settings.active) { --selected:3 }
 /* An absolutely positioned grid child tracks the selected cell without moving labels. */
 .nav-selection {
   position:absolute; grid-row:1 / span 1; grid-column:calc(1 + var(--selected)) / span 1; inset:0;
-  background:var(--tint); border-radius:inherit; pointer-events:none;
+  background:var(--tint); box-shadow:var(--selection-shadow); border-radius:inherit; pointer-events:none;
 }
 .nav-item { position:relative; font-weight:650; transition:color .16s ease }
 .nav-item.active { color:var(--ink) }
@@ -180,7 +181,7 @@ select { background:var(--well); padding:0 .75rem; max-width:100%; font-size:1re
 .status-event i { background:#ffdb83 }
 .park-chip-status { background:var(--dot,transparent) }
 .dashboard-metrics { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; padding-block:16px }
-.dashboard-stat { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; min-width:0; padding:0 6px }
+.dashboard-stat { display:flex; flex-direction:column; align-items:center; justify-content:flex-start; text-align:center; min-width:0; padding:0 6px }
 .dashboard-stat + .dashboard-stat { border-left:1px solid var(--line) }
 .dashboard-stat-value { font-size:clamp(1.45rem,3.1vw,1.85rem); line-height:1.15; font-variant-numeric:tabular-nums; letter-spacing:-.04em }
 .stat-secondary { font-size:.925rem; font-weight:550; color:var(--muted); margin-left:3px }
@@ -203,8 +204,9 @@ select { background:var(--well); padding:0 .75rem; max-width:100%; font-size:1re
 .park-strip { position:relative; isolation:isolate; display:grid; grid-auto-columns:minmax(0,1fr); grid-auto-flow:column; gap:5px; padding:4px; border-radius:18px; background:var(--reflection),color-mix(in srgb,var(--paper) 86%,transparent); border:1px solid var(--line) }
 .park-chip { position:relative; transition:color .16s ease; color:var(--muted); gap:5px; justify-content:center; font-size:.91rem }
 .park-chip.active { color:var(--ink) }
+.park-chip:focus-visible { outline-offset:-3px }
 .park-selection { position:absolute; inset:0; border-radius:inherit; pointer-events:none; z-index:-1 }
-.park-selection,.filter-button.active { box-shadow:inset 0 0 0 1.5px var(--accent) }
+.park-selection,.filter-button.active { box-shadow:inset 0 0 0 1.5px var(--accent),var(--selection-shadow) }
 .park-feature-slot:empty { display:none }
 .dashboard-pick,.dashboard-watches,.toolbar { padding:12px var(--inset) }
 .dashboard-section-head { margin-top:-6px }
@@ -264,7 +266,6 @@ select { background:var(--well); padding:0 .75rem; max-width:100%; font-size:1re
   .dashboard-compact .ride-main { column-gap:5px; padding-inline:10px }
   .toolbar { grid-template-columns:1fr }
   .dashboard-overview-head h2 { max-width:65% }
-  .nav-item { font-size:.675rem }
 }
 
 @media (max-width:365px) {
@@ -284,6 +285,7 @@ select { background:var(--well); padding:0 .75rem; max-width:100%; font-size:1re
 }
 /* Ride browsing and saved watches */
 .park-heading-copy { justify-content:start; margin-top:10px }
+.result-count,.updated,.refresh-copy,.nav-badge { font-variant-numeric:tabular-nums }
 .result-count { font-size:.94rem; font-weight:650; color:var(--ink); background:var(--tint); border-radius:10px; padding:2px 9px }
 .result-count:empty { display:none }
 .ride-list,.watch-list,.resort-list { display:grid; gap:var(--gap); grid-template-columns:minmax(0,1fr) }
@@ -298,12 +300,12 @@ select { background:var(--well); padding:0 .75rem; max-width:100%; font-size:1re
 .wait,.dashboard-watch-status b { font-variant-numeric:tabular-nums; letter-spacing:-.04em; font-weight:675; font-size:1.28rem; line-height:1.1 }
 .wait.open { font-size:1.7rem }
 .wait small { font-weight:590; font-size:.9rem; letter-spacing:-.02em; color:inherit }
-.wait-trend,.value-badge { display:inline-flex; align-items:center; font-size:.77rem; line-height:1.4; font-weight:600; gap:3px }
+.wait-trend,.value-badge { display:inline-flex; align-items:center; font-size:.8125rem; line-height:1.4; font-weight:600; gap:3px }
 .wait-trend { margin-left:4px }
 .value-badge { margin-top:9px; padding:3px 8px; background:color-mix(in srgb,currentColor 9%,transparent); border-radius:8px }
 .status-label { display:block; margin-top:4px; font-size:.8rem; color:var(--muted) }
 .stale .wait,.wait.stale { color:var(--muted) }
-.updated { align-self:end; grid-column:1/-1; border-top:1px solid var(--line); display:flex; align-items:center; padding:4px 84px 4px 0; min-height:50px; font-size:.8rem; color:var(--muted) }
+.updated { align-self:end; grid-column:1/-1; border-top:1px solid var(--line); display:flex; align-items:center; padding:4px 84px 4px 0; min-height:50px; font-size:.8125rem; font-weight:500; color:var(--muted) }
 .ride-actions { position:absolute; bottom:3px; right:10px; gap:2px }
 .favorite-button.active { color:var(--warn) }
 .favorite-button .star-fill,.bell-solid { fill:currentColor }
@@ -374,7 +376,7 @@ select { background:var(--well); padding:0 .75rem; max-width:100%; font-size:1re
   .dashboard-compact .toolbar { padding:7px }
   .dashboard-compact .ride-main { grid-template-rows:auto auto; align-content:center; row-gap:5px; padding:12px 12px 11px 14px }
   .dashboard-compact .ride-status { grid-row:1/3; grid-column:2; align-self:center }
-  .dashboard-compact .updated { grid-column:1; min-height:0; border:none; padding:0; font-size:.75rem }
+  .dashboard-compact .updated { grid-column:1; min-height:0; border:none; padding:0 }
   .dashboard-compact .ride-card { grid-template-columns:minmax(0,1fr) 48px }
   .dashboard-compact .ride-actions { position:static; flex-direction:column; justify-content:center; border-left:1px solid var(--line); gap:0 }
   .dashboard-compact .ride-actions button { height:50%; max-height:60px; border-radius:10px }
@@ -429,7 +431,7 @@ select { background:var(--well); padding:0 .75rem; max-width:100%; font-size:1re
 .setting-row,.diagnostics-details summary,.shared-link-pwa-hint,.toggle-row,.duration-row,.threshold-block,.about-row { padding-block:16px; gap:14px }
 .setting-row + .setting-row,.diagnostics-details,.diagnostics-expanded,.duration-row,.threshold-block { border-top:1px solid var(--line) }
 .setting-row>div:first-child,.duration-row>span,.threshold-head>div,.toggle-row>div,.sheet-head>div:first-child { min-width:0 }
-:is(.setting-row,summary,.duration-row,.threshold-head,.toggle-row,.shared-link-pwa-hint,.install-help-step) small { display:block; margin-top:4px; font-weight:450 }
+:is(.setting-row,summary,.duration-row,.threshold-head,.toggle-row,.shared-link-pwa-hint,.install-help-step) small { display:block; margin-top:4px; font-weight:500 }
 .setting-row select { max-width:51% }
 .setting-action,.glass-style-picker button,.mini-toggle,.threshold-controls button,.shared-link-pwa-hint button,.network-banner button {
   background:var(--well); color:var(--accent); font-size:.92rem; padding:0 14px; flex:none;
@@ -443,7 +445,7 @@ select { background:var(--well); padding:0 .75rem; max-width:100%; font-size:1re
 .accent-swatch span { width:28px; height:28px; border-radius:50%; background:linear-gradient(145deg,var(--night),var(--hue) 56%,var(--day)) }
 .accent-swatch.active span { outline:2px solid var(--ink); outline-offset:3px }
 .glass-style-picker { display:flex; gap:4px; padding:4px; background:var(--well); border-radius:16px }
-.glass-style-picker .active { background:var(--tint); box-shadow:var(--shadow) }
+.glass-style-picker .active { background:var(--tint); box-shadow:var(--selection-shadow) }
 .setting-switch,.toggle-row { position:relative }
 .setting-switch { display:flex; align-items:center; min-height:44px; flex:none }
 input[type="checkbox"] { position:absolute; opacity:0; cursor:pointer; width:50px; height:44px; right:0; margin:0 }
@@ -527,7 +529,11 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
   .history-heading { flex-wrap:wrap }
   .sheet-head h2 { font-size:1.28rem }
 }
-.network-banner { padding:10px 16px; border-radius:14px; color:var(--ink); background:var(--paper); margin-bottom:16px; box-shadow:var(--shadow) }
+.network-banner button,.setting-action,.shared-link-pwa-hint button,.glass-style-picker button {
+  width:max-content; max-width:100%; overflow-wrap:normal; padding-block:6px;
+}
+.network-banner span { flex:1 1 10rem }
+.network-banner { flex-wrap:wrap; padding:10px 16px; border-radius:14px; color:var(--ink); background:var(--paper); margin-bottom:16px; box-shadow:var(--shadow) }
 .toast-region,.pull-refresh { position:fixed; z-index:30; pointer-events:none; left:50%; transform:translateX(-50%); display:grid; justify-items:center; gap:8px }
 .toast-region { bottom:calc(90px + var(--bottom)); width:min(90%,28rem) }
 .toast,.pull-refresh-pill { padding:12px 18px; font-size:.88rem; font-weight:600; text-align:center }
@@ -708,7 +714,7 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
 :root[data-preview-surface="liquid"] :is(.filter-button,.glass-style-picker button).active {
   background:var(--lens),var(--tint);
   box-shadow:inset 0 1px 1px #ffffffcf,inset 0 0 0 1px color-mix(in srgb,var(--accent) 64%,transparent),
-             inset 1px 0 4px #ffffff45,inset 0 -2px 4px #ffffff38,0 2px 7px #03071733;
+             inset 1px 0 4px #ffffff45,inset 0 -2px 4px #ffffff38,var(--selection-shadow);
 }
 :root[data-preview-surface="liquid"] .park-strip { border-radius:28px }
 :root[data-preview-surface="liquid"] :is(.nav-item,.park-chip) { border-radius:28px }
@@ -749,7 +755,7 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
 :root[data-preview-surface="liquid"] .nav-selection {
   background:var(--lens),linear-gradient(135deg,#fff2,transparent 38% 66%,#fff1),var(--tint);
   box-shadow:inset 0 1px 1px #fffe,inset 0 0 0 1px var(--edge),inset 2px 0 6px #fff3,
-    inset -2px -2px 4px #fff4,0 2px 7px #0003;
+    inset -2px -2px 4px #fff4,var(--selection-shadow);
 }
 /* Keep the native picker, reserving a consistent inset for its indicator. */
 @media (forced-colors:none) {

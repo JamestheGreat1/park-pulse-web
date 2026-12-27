@@ -1,8 +1,8 @@
-import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.2.4";
-import { store } from "./store.js?v=2.2.4";
-import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.2.4";
-import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.2.4";
-import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.2.4";
+import { PARKS, RESORTS, RESORT_BY_ID, parksForResort, parkIdForRideKey, parkName, parkTimezone, minutesLabel, relativeTime, escapeHtml, isRideStale } from "./data.js?v=2.2.5";
+import { store } from "./store.js?v=2.2.5";
+import { rideData, fetchRideHistory, fetchRideInsights, fetchAnalyticsStatus } from "./api.js?v=2.2.5";
+import { currentSubscription, enablePush, syncRules, disablePush, backendHealth, sendTestPush, simulateStagingRideAlert, armStagingCronProbe, armStagingLiveProbe, stagingLiveProbeStatus } from "./push.js?v=2.2.5";
+import { applySeasonalTheme, seasonalEffectsEnabled, setSeasonalEffectsEnabled, glassStyleSetting, setGlassStyleSetting } from "./seasonal.js?v=2.2.5";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -13,7 +13,7 @@ const installHelpSheet = $("#installHelpSheet");
 const installHelpBackdrop = $("#installHelpBackdrop");
 const pullRefresh = $("#pullRefresh");
 const pullRefreshLabel = $("#pullRefreshLabel");
-const APP_VERSION = "2.2.4";
+const APP_VERSION = "2.2.5";
 let installPrompt = null;
 let pushOn = false;
 let rulesSynced = false;
@@ -101,10 +101,11 @@ async function triggerPullRefresh() {
   pullRefresh.style.setProperty("--pull-y", "62px");
   pullRefreshLabel.textContent = "Refreshing…";
 
-  const before = rideData.updatedAt;
+  const parkId = store.snapshot.selectedParkId;
+  const before = rideData.checkedAt(parkId);
   await refreshRelevantParks();
 
-  const updated = Boolean(rideData.updatedAt && rideData.updatedAt !== before);
+  const updated = Boolean(rideData.checkedAt(parkId) && rideData.checkedAt(parkId) !== before);
   pullRefresh.classList.remove("refreshing");
   pullRefresh.classList.add(updated ? "success" : "error");
   pullRefreshLabel.textContent = updated ? "Updated" : "Couldn't refresh";
@@ -766,6 +767,28 @@ function toast(message) {
   requestAnimationFrame(() => el.classList.add("show"));
   setTimeout(() => { el.classList.remove("show"); setTimeout(() => el.remove(), 250); }, 2600);
 }
+function refreshIssue() {
+  const ids = parkIdsToRefresh();
+  if (!navigator.onLine) return ids.some(id => rideData.ridesForPark(id).length)
+    ? "You’re offline. Saved waits may be out of date."
+    : "You’re offline. Reconnect to load wait times.";
+
+  const failed = ids.filter(id => rideData.failures.has(id));
+  if (!failed.length) return "";
+  const scope = failed.length === 1 ? parkName(failed[0])
+    : failed.length === ids.length ? "All parks" : `${failed.length} parks`;
+  const reason = rideData.failures.get(failed[0]);
+  const messages = {
+    timeout: "The wait time request timed out.",
+    denied: "The wait time service denied access.",
+    busy: "Too many requests. Try again in a minute.",
+    connection: "Can’t reach the wait time service.",
+    feed: "Live waits are unavailable."
+  };
+  const message = failed.every(id => rideData.failures.get(id) === reason) ? messages[reason] : messages.feed;
+  const cached = failed.some(id => rideData.ridesForPark(id).length);
+  return `${scope} · ${message}${cached ? " Saved waits may be out of date." : ""}`;
+}
 function renderStatusBanner() {
   const banner = $("#networkBanner");
   if (!banner) return;
@@ -783,14 +806,13 @@ function renderStatusBanner() {
   } else if (store.storageAvailable === false) {
     tone = "error";
     message = "Device storage unavailable. Watch changes won't save or sync. Check browser storage and reload.";
-  } else if (!navigator.onLine) {
-    tone = "offline";
-    message = "You’re offline — showing the last data ParkPulse has.";
-  } else if (rideData.error) {
-    tone = "error";
-    message = "Live data couldn’t refresh. The last good data is still here.";
-    action = "retry-data";
-    actionLabel = "Try again";
+  } else {
+    message = refreshIssue();
+    tone = navigator.onLine ? "error" : "offline";
+    if (message && navigator.onLine) {
+      action = "retry-data";
+      actionLabel = rideData.refreshing ? "Trying…" : "Try again";
+    }
   }
 
   if (!message) {
@@ -805,12 +827,10 @@ function renderStatusBanner() {
   const button = $("[data-banner-action]", banner);
   if (!button) return;
   if (action === "update-app") button.onclick = applyPendingUpdate;
-  if (action === "retry-data") button.onclick = async () => {
-    button.disabled = true;
-    button.textContent = "Trying…";
-    await refreshRelevantParks();
-    renderStatusBanner();
-  };
+  if (action === "retry-data") {
+    button.disabled = rideData.refreshing;
+    button.onclick = refreshRelevantParks;
+  }
 }
 function applyPendingUpdate() {
   if (!pendingServiceWorker) return;
@@ -1012,9 +1032,9 @@ function rideListMarkup(state = store.snapshot) {
   }
   const rides = sortedRides(parkRides, state);
   if (rides.length) return rides.map(ride => rideCard(ride, state)).join("");
-  const empty = rideData.error || (parkRides.length
-    ? "No rides match that search."
-    : "No ride data is available for this park.");
+  const empty = parkRides.length ? "No rides match that search."
+    : rideData.failures.has(state.selectedParkId) ? "No saved waits for this park."
+    : "No ride data is available for this park.";
   return `<div class="empty liquid-glass" role="status">${escapeHtml(empty)}</div>`;
 }
 function bindRideCards(root = views.explore) {
@@ -1487,7 +1507,7 @@ function dashboardRefreshCopy() {
   if (rideData.refreshing) return "Checking…";
   const checked = rideData.checkedAt(store.snapshot.selectedParkId);
   if (checked) return `Checked ${relativeTime(checked)}`;
-  return rideData.error ? "Check unavailable" : "Loading…";
+  return rideData.failures.has(store.snapshot.selectedParkId) ? "Check unavailable" : "Loading…";
 }
 function renderRefreshCopy() {
   const el = $(".refresh-copy", views.explore);
@@ -1735,8 +1755,11 @@ async function copyText(value) {
   area.style.opacity = "0";
   document.body.append(area);
   area.select();
-  document.execCommand("copy");
-  area.remove();
+  try {
+    if (!document.execCommand("copy")) throw new Error("Copy unavailable");
+  } finally {
+    area.remove();
+  }
 }
 async function shareRide(id) {
   const ride = rideData.rideById(id) || store.ruleForRide(id);
@@ -1747,7 +1770,7 @@ async function shareRide(id) {
   url.searchParams.set("ride", String(id));
   const payload = {
     title: `${name} · ParkPulse`,
-    text: `Check ${name} on ParkPulse.`,
+    text: `Check the wait for ${name} at ${parkName(ride.parkId)} on ParkPulse.`,
     url: url.href
   };
 
@@ -2440,13 +2463,13 @@ async function init() {
     toast("ParkPulse installed");
   });
   window.addEventListener("online", async () => {
-    renderStatusBanner();
+    keepListPosition(renderStatusBanner);
     await refreshRelevantParks();
     await refreshPushState({ sync: true });
     await Promise.all([refreshBackendState(), refreshAnalyticsState()]);
     renderStatusBanner();
   });
-  window.addEventListener("offline", renderStatusBanner);
+  window.addEventListener("offline", () => keepListPosition(renderStatusBanner));
   window.addEventListener("storage", event => store.receiveWatches(event));
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
@@ -2469,16 +2492,20 @@ async function init() {
   rideData.addEventListener("update", () => {
     $("#refreshButton").setAttribute("aria-busy", "false");
     const wasLoading = $(".ride-list .placeholder", views.explore);
-    keepListPosition(renderRideDataUpdate);
+    keepListPosition(() => {
+      renderRideDataUpdate();
+      renderStatusBanner();
+    });
     refreshOpenRide();
     if (wasLoading && $(".ride-card", views.explore)) animateEntry($(".ride-list", views.explore));
-    renderStatusBanner();
   });
   rideData.addEventListener("status", () => {
     $("#refreshButton").setAttribute("aria-busy", "true");
-    renderRefreshCopy();
-    if (!rideData.ridesForPark(store.snapshot.selectedParkId).length) renderRideResults();
-    renderStatusBanner();
+    keepListPosition(() => {
+      renderRefreshCopy();
+      if (!rideData.ridesForPark(store.snapshot.selectedParkId).length) renderRideResults();
+      renderStatusBanner();
+    });
   });
   store.addEventListener("change", (e) => {
     if (store.storageAvailable === false) renderStatusBanner();

@@ -1005,20 +1005,6 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
 :root[data-season="christmas"] .seasonal-layer{
   background-color:rgba(2,29,24,.08);
 }
-:root[data-season="christmas"] .seasonal-particle{
-  animation-name:season-snow;
-  filter:none;
-  opacity:.48;
-}
-:root[data-season="christmas"] .seasonal-particle:nth-child(5n){
-  box-shadow:0 0 12px #ffd66f;
-}
-
-@keyframes season-snow{
-  0%{transform:translate3d(0,-8vh,0) rotate(0);opacity:0}
-  10%{opacity:.48}
-  100%{transform:translate3d(28px,116vh,0) rotate(160deg);opacity:.05}
-}
 
 /* Easter — pastel spring haze + tiny drifting petals. */
 :root[data-season="easter"]{
@@ -1114,36 +1100,6 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
 
 /* Christmas: soft snowfall, with varied flake size/depth. */
 :root[data-season="christmas"] .seasonal-layer:after{opacity:.08}
-:root[data-season="christmas"] .seasonal-particle{
-  display:block;
-  bottom:auto;
-  top:-10vh;
-  width:5px;
-  height:5px;
-  border-radius:50%;
-  background:rgba(255,255,255,.94);
-  box-shadow:0 0 9px rgba(255,255,255,.28);
-  filter:none;
-  opacity:.56;
-  animation:season-snowfall var(--particle-duration) linear infinite;
-  animation-delay:var(--particle-delay);
-}
-:root[data-season="christmas"] .seasonal-particle:nth-child(3n){
-  width:3px;height:3px;opacity:.38;
-}
-:root[data-season="christmas"] .seasonal-particle:nth-child(4n){
-  width:7px;height:7px;opacity:.68;
-}
-:root[data-season="christmas"] .seasonal-particle:nth-child(5n){
-  background:#ffe6a8;
-  box-shadow:0 0 10px rgba(255,218,124,.38);
-}
-@keyframes season-snowfall{
-  0%{transform:translate3d(-10px,-10vh,0) rotate(0deg);opacity:0}
-  10%{opacity:.56}
-  50%{transform:translate3d(18px,52vh,0) rotate(100deg)}
-  100%{transform:translate3d(-6px,118vh,0) rotate(210deg);opacity:.12}
-}
 
 /* Halloween: stormy purple/orange atmosphere with intermittent lightning. */
 :root[data-season="halloween"]{
@@ -1500,8 +1456,6 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
 /* v1.8.1-preview.14 — bottom-launch fireworks + heavier Christmas snow. */
 
 /* Christmas: noticeably fuller snowfall at each preview intensity. */
-:root[data-season="christmas"][data-season-intensity="subtle"] .seasonal-particle:nth-child(n+25){display:none!important}
-:root[data-season="christmas"][data-season-intensity="normal"] .seasonal-particle:nth-child(n+44){display:none!important}
 :root[data-season="christmas"] .seasonal-particle:nth-child(9n){
   width:11px;
   height:11px;
@@ -2247,6 +2201,19 @@ details[open] .diagnostics-chevron { transform:rotate(90deg) }
 /* Keep preview labels out of the controls and limit motion to local elements. */
 .season-preview-badge { position:relative; width:fit-content; margin:12px auto; top:0; left:0; transform:none; z-index:1 }
 :root.season-active .seasonal-layer { opacity:.46 }
+/* Desktop navigation already sits on a shaded sticky header. Keep its
+   glass highlights without sampling the scrolling list on every frame. */
+@media (min-width:60rem) and (prefers-reduced-motion:no-preference) {
+  :root.season-active .seasonal-layer {
+    contain:layout paint;
+    transform:translateZ(0);
+  }
+  :root.season-active .topbar :is(.bottom-nav,.icon-button),
+  :root.season-active[data-preview-surface="liquid"].lens-ready .topbar .bottom-nav {
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+  }
+}
 :root:not(.season-active) .seasonal-layer { display:none }
 @keyframes lift { from { opacity:0; translate:0 14px } }
 @keyframes spin { to { transform:rotate(360deg) } }

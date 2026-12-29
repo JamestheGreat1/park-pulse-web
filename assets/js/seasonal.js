@@ -320,6 +320,50 @@ function ensureSeasonalLayer() {
   return layer;
 }
 
+const desktopSnow = matchMedia("(min-width:60rem) and (prefers-reduced-motion:no-preference)");
+let stopSnow;
+function syncDesktopSnow() {
+  const layer = document.querySelector(".seasonal-layer");
+  if (!layer || !desktopSnow.matches || document.documentElement.dataset.season !== "christmas") {
+    stopSnow?.();
+    return;
+  }
+  if (stopSnow || !window.Worker || !window.OffscreenCanvas ||
+      !HTMLCanvasElement.prototype.transferControlToOffscreen) return;
+
+  const canvas = document.createElement("canvas");
+  canvas.className = "desktop-snow";
+  let worker;
+  const dimensions = () => ({ width: innerWidth, height: innerHeight, hidden: document.hidden });
+  const resize = () => worker.postMessage(dimensions());
+  const cleanup = () => {
+    if (stopSnow !== cleanup) return;
+    worker?.terminate();
+    window.removeEventListener("resize", resize);
+    document.removeEventListener("visibilitychange", resize);
+    canvas.remove();
+    layer.classList.remove("snow-ready");
+    stopSnow = undefined;
+  };
+  stopSnow = cleanup;
+  try {
+    worker = new Worker(new URL("./snow.js?v=2.2.7", import.meta.url));
+    worker.onerror = cleanup;
+    worker.onmessage = ({ data }) => {
+      if (data !== "ready" || stopSnow !== cleanup) return;
+      if (!canvas.isConnected) layer.append(canvas);
+      layer.classList.add("snow-ready");
+    };
+    const surface = canvas.transferControlToOffscreen();
+    worker.postMessage({ ...dimensions(), canvas: surface }, [surface]);
+    window.addEventListener("resize", resize);
+    document.addEventListener("visibilitychange", resize);
+  } catch {
+    cleanup();
+  }
+}
+desktopSnow.addEventListener("change", syncDesktopSnow);
+
 function ensurePreviewBadge() {
   let badge = document.querySelector(".season-preview-badge");
   if (!isSeasonPreviewEnabled()) {
@@ -360,7 +404,8 @@ export function applySeasonalTheme() {
   }
 
   const seasonalLayer = ensureSeasonalLayer();
-  ensureFireworksField(seasonalLayer);
+  syncDesktopSnow();
+  if (season === "july4") ensureFireworksField(seasonalLayer);
   syncFireworkEmitter();
 
   const badge = ensurePreviewBadge();
